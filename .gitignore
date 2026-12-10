@@ -1,0 +1,10 @@
+# Build output
+dist/
+crates/zeta-core/target/
+target/
+
+# Editor and OS noise
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

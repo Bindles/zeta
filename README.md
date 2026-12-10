@@ -268,3 +268,19 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 ## License
 
 MIT.
+---
+
+## Project files
+
+| File | What is in it |
+|---|---|
+| [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
+| [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
+| [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
+| [`docs/index.html`](docs/index.html) | The landing page for the site |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 48 checks, no Pester needed |
+| [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
