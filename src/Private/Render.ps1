@@ -106,6 +106,32 @@ function Format-ZetaCells {
     return $sb.ToString()
 }
 
+function Get-ZetaFormattedWidth {
+    <#
+    .SYNOPSIS
+        Visible width of the cells after Format-ZetaCells adds gaps and pill padding.
+    #>
+    param([object[]]$Cells)
+
+    $width = 0
+    $previousEndedWithSpace = $false
+    for ($i = 0; $i -lt $Cells.Count; $i++) {
+        $cell = $Cells[$i]
+        $isBlock = ($cell.Style -eq 'pill' -or $cell.Style -eq 'block') -and $cell.Bg
+        if ($i -gt 0 -and -not $previousEndedWithSpace) { $width += 1 }
+        if ($i -eq 0 -and -not $isBlock) { $width += 1 }
+        if ($isBlock) {
+            $width += (Get-ZetaVisibleLength $cell.Text) + 2
+            $previousEndedWithSpace = $true
+        }
+        else {
+            $width += Get-ZetaVisibleLength $cell.Text
+            $previousEndedWithSpace = $false
+        }
+    }
+    return $width
+}
+
 function Fit-ZetaCells {
     <#
     .SYNOPSIS
@@ -121,29 +147,34 @@ function Fit-ZetaCells {
     foreach ($cell in $Cells) { [void]$list.Add($cell) }
     if ($Width -le 0) { return $list.ToArray() }
 
-    $budget = $Width - $RightReserve - 1
-    $total = 0
-    foreach ($cell in $list) { $total += (Get-ZetaVisibleLength $cell.Text) + 1 }
-    if ($total -le $budget) { return $list.ToArray() }
+    # The rendered line also holds the corner and dash (2 cells) plus the right side.
+    $maxLeft = $Width - $RightReserve - 2
+    if ($maxLeft -lt 0) { return @() }
+    $leftWidth = Get-ZetaFormattedWidth -Cells $list.ToArray()
+    if ($leftWidth -le $maxLeft) { return $list.ToArray() }
 
     # Priority: keep context + dir + git. Drop right-most extras first.
     $protected = @('context', 'dir', 'git')
-    for ($i = $list.Count - 1; $i -ge 0 -and $total -gt $budget; $i--) {
+    for ($i = $list.Count - 1; $i -ge 0 -and $leftWidth -gt $maxLeft; $i--) {
         if ($protected -contains $list[$i].Id) { continue }
-        $total -= (Get-ZetaVisibleLength $list[$i].Text) + 1
-        $list.RemoveAt($i)
+        [void]$list.RemoveAt($i)
+        $leftWidth = Get-ZetaFormattedWidth -Cells $list.ToArray()
     }
 
-    if ($total -gt $budget) {
+    if ($leftWidth -gt $maxLeft) {
         for ($i = 0; $i -lt $list.Count; $i++) {
             if ($list[$i].Id -ne 'dir') { continue }
-            $available = $budget - ($total - (Get-ZetaVisibleLength $list[$i].Text))
-            if ($available -lt 6) { break }
-            $text = $list[$i].Text
-            if ($text.Length -gt $available) {
-                $list[$i].Text = $text.Substring(0, [Math]::Max(1, $available - 1)) + [char]0x2026
-                $total = $budget
+            $cell = $list[$i]
+            $textWidth = Get-ZetaVisibleLength $cell.Text
+            $available = $maxLeft - ($leftWidth - $textWidth)
+            if ($available -lt 1) { break }
+            if ($textWidth -gt $available) {
+                $text = $cell.Text
+                $keep = [Math]::Max(0, $available - 1)
+                if ($keep -gt $text.Length) { $keep = $text.Length }
+                $cell.Text = $text.Substring(0, $keep) + [char]0x2026
             }
+            $leftWidth = Get-ZetaFormattedWidth -Cells $list.ToArray()
             break
         }
     }

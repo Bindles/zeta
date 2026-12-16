@@ -174,14 +174,23 @@ Test-Case 'NO_COLOR produces plain text' {
 
 Test-Case 'layout respects a narrow width' {
     $previous = $env:ZETA_WIDTH
+    $previousUser = $env:USERNAME
+    $previousElevated = & $module { $script:ZetaElevatedCache }
     $env:ZETA_WIDTH = '40'
+    # Include a long user name in the admin context, as CI runners do.
+    $env:USERNAME = 'runneradmin'
+    & $module { $script:ZetaElevatedCache = $true }
     try {
         $narrow = Remove-ZetaAnsi (& $module { Write-ZetaPrompt -Capture })
         foreach ($line in ($narrow -split "`n")) {
             Assert-True ($line.Length -le 40) ("line is {0} chars (>40): {1}" -f $line.Length, $line)
         }
     }
-    finally { $env:ZETA_WIDTH = $previous }
+    finally {
+        $env:ZETA_WIDTH = $previous
+        $env:USERNAME = $previousUser
+        & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
+    }
 }
 
 Test-Case 'failed commands surface in the prompt' {
@@ -455,6 +464,13 @@ printf '%s' "$PS1"
     $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
     $script = $script.Replace('__CORE__', $(if ($corePath) { & $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $corePath } else { '' }))
 
+    # Run both shells in the same short home-relative folder so the path and
+    # context segments do not depend on the CI user or workspace layout.
+    $parityDir = Join-Path $HOME ('.zeta-parity-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $parityDir -Force | Out-Null
+    Push-Location -LiteralPath $parityDir
+    $previousElevated = & $module { $script:ZetaElevatedCache }
+    & $module { $script:ZetaElevatedCache = $false }
     $probe = Join-Path $env:TEMP ('zeta-parity-' + [Guid]::NewGuid().ToString('N') + '.sh')
     [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
     try {
@@ -464,7 +480,7 @@ printf '%s' "$PS1"
         $env:ZETA_WIDTH = '100'
         $env:ZETA_COLOR = 'truecolor'
         try {
-            $psOut = & $module { $script:ZetaConfigCache = $null; Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null; Write-ZetaPrompt -Capture }
+            $psOut = & $module { $script:ZetaConfigCache = $null; $script:ZetaLeftCache = $null; Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null; Write-ZetaPrompt -Capture }
         }
         finally {
             $env:ZETA_WIDTH = $previousWidth
@@ -473,7 +489,12 @@ printf '%s' "$PS1"
 
         Assert-Equal (Remove-ZetaAnsi $psOut) (Remove-ZetaAnsi $bashOut) 'bash and PowerShell prompts diverged'
     }
-    finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+    finally {
+        & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
+        Pop-Location
+        Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $parityDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Test-Case 'zeta exists inside bash and lists themes' {
