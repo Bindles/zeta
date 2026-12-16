@@ -11,22 +11,17 @@ permissions:
 
 jobs:
   verify:
-    name: Verify (${{ matrix.name }})
+    name: Verify
     runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: PowerShell 7
-            shell: pwsh
-          - name: Windows PowerShell 5.1
-            shell: powershell
     steps:
       - uses: actions/checkout@v4
-      - name: Run verification suite
-        shell: ${{ matrix.shell }}
-        run: .\tests\Verify.ps1
+      - name: Run verification suite on PowerShell 7
+        shell: pwsh
+        run: ./tests/Verify.ps1
+      - name: Run verification suite on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/Verify.ps1
 
   rust:
     name: Rust sensor
