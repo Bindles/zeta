@@ -166,8 +166,9 @@ function Get-ZetaGlyphTier {
     elseif (Test-ZetaNerdFont) { $tier = 'nerd' }
     else { $tier = 'unicode' }
 
-    # A non-UTF8 console mangles box drawing characters; fall back hard.
-    if ($tier -ne 'ascii') {
+    # A non-UTF8 console mangles box drawing characters; fall back hard unless the
+    # caller explicitly forced a tier with ZETA_GLYPHS.
+    if ($tier -ne 'ascii' -and -not $forced) {
         try {
             $enc = [Console]::OutputEncoding
             if ($enc -and $enc.CodePage -ne 65001 -and $enc.WebName -notmatch 'utf') {

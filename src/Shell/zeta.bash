@@ -196,6 +196,7 @@ __zeta_build_prompt() {
     local left='' left_plain='' right='' right_plain=''
     local prev_space=1
     local id text rendered
+    local style_var seg_style seg_pad
 
     for id in $ZETA_LEFT_SEGMENTS; do
         __zeta_segment "$id"
@@ -209,11 +210,23 @@ __zeta_build_prompt() {
             left_plain+=' '
         fi
         left+=$rendered
-        left_plain+=$text
 
-        local style_var="ZETA_SEG_${id}_STYLE"
-        local seg_style=${!style_var}
-        if [ "$seg_style" = "pill" ]; then prev_space=1; else prev_space=0; fi
+        # Pills carry their own padding spaces; count them in the visible width.
+        style_var="ZETA_SEG_${id}_STYLE"
+        seg_style=${!style_var}
+        if [ "$seg_style" = "pill" ]; then
+            local bg_var="ZETA_SEG_${id}_BG"
+            if [ -n "${!bg_var}" ]; then
+                left_plain+=" $text "
+                prev_space=1
+            else
+                left_plain+=$text
+                prev_space=0
+            fi
+        else
+            left_plain+=$text
+            prev_space=0
+        fi
     done
 
     for id in $ZETA_RIGHT_SEGMENTS; do
@@ -223,7 +236,14 @@ __zeta_build_prompt() {
         __zeta_render "$id" "$text"
         if [ -n "$right_plain" ]; then right+='  '; right_plain+='  '; fi
         right+=$REPLY
-        right_plain+=$text
+        style_var="ZETA_SEG_${id}_STYLE"
+        seg_style=${!style_var}
+        if [ "$seg_style" = "pill" ]; then
+            local bg_var="ZETA_SEG_${id}_BG"
+            if [ -n "${!bg_var}" ]; then right_plain+=" $text "; else right_plain+=$text; fi
+        else
+            right_plain+=$text
+        fi
     done
 
     local left_len=$(( ${#left_plain} + 2 ))

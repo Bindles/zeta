@@ -61,6 +61,12 @@ function Remove-ZetaAnsi {
 $root = Split-Path -Parent $PSScriptRoot
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("zeta-verify-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp -Force | Out-Null
+# Native bash output is UTF-8; decode it as UTF-8 even on a legacy Windows console.
+try {
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+}
+catch { }
 
 $env:ZETA_ROOT = Join-Path $temp 'data'
 $env:ZETA_COLOR = 'truecolor'
@@ -435,6 +441,8 @@ Test-Case 'bash and PowerShell render the same prompt text' {
     $corePath = & $module { Get-ZetaCorePath }
 
     $script = @'
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
 export ZETA_THEME_FILE='__THEME__'
 export ZETA_CORE='__CORE__'
 export ZETA_WIDTH=100
