@@ -49,6 +49,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
 $version = '2.0.0'
 $moduleName = 'Zeta'
 

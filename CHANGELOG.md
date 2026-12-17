@@ -31,6 +31,8 @@ The futuristic refresh. Previous look and code are preserved in the `v1.1.0` tag
   downloads the latest release, verifies its checksum and installs.
 
 ### Fixed
+- The one-line installer works through `irm ... | iex`, where `$PSScriptRoot` is empty and
+  `Join-Path` used to reject an empty path before the bootstrap could start.
 - Battery sensor uses the WinForms power-status API instead of a slow CIM query.
 - Project language detection uses native filtered file lookups instead of `Get-ChildItem`,
   which could enumerate thousands of files in a parent folder such as `%TEMP%`.
