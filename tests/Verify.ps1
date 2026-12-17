@@ -464,9 +464,11 @@ printf '%s' "$PS1"
     $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
     $script = $script.Replace('__CORE__', $(if ($corePath) { & $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $corePath } else { '' }))
 
-    # Run both shells in the same short home-relative folder so the path and
-    # context segments do not depend on the CI user or workspace layout.
-    $parityDir = Join-Path $HOME ('.zeta-parity-' + [Guid]::NewGuid().ToString('N'))
+    # Run both shells in the same nested home-relative folder so path truncation
+    # is compared without depending on the CI user or workspace layout. The admin
+    # context stays off here so the test does not depend on the CI token.
+    $parityRoot = Join-Path $HOME ('.zeta-parity-' + [Guid]::NewGuid().ToString('N'))
+    $parityDir = Join-Path $parityRoot 'alpha/beta'
     New-Item -ItemType Directory -Path $parityDir -Force | Out-Null
     Push-Location -LiteralPath $parityDir
     $previousElevated = & $module { $script:ZetaElevatedCache }
@@ -493,7 +495,7 @@ printf '%s' "$PS1"
         & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
         Pop-Location
         Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $parityDir -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $parityRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

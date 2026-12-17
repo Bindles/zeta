@@ -39,6 +39,7 @@ __zeta_theme_tick() {
 
 __zeta_seg_dir() {
     local p=$PWD
+    local win=0
 
     # Git Bash can inherit a Windows-style PWD from the parent process; normalise it.
     case "$p" in
@@ -47,15 +48,28 @@ __zeta_seg_dir() {
             local rest=${p:2}
             rest=${rest//\\//}
             p="/${drive,}$rest"
+            win=1
             ;;
     esac
+
+    # In MSYS/Cygwin, /c/... is the C: drive. PowerShell shows it as C:/...,
+    # so keep the drive spelling in the prompt to match it.
+    if [ "$win" -eq 0 ]; then
+        case "${OSTYPE:-}" in
+            msys*|cygwin*|win32*)
+                case "$p" in
+                    /[A-Za-z]|/[A-Za-z]/*) win=1 ;;
+                esac
+                ;;
+        esac
+    fi
 
     local tilde=0
     if [ -n "$HOME" ] && [ "$p" != "$HOME" ] && [[ $p == "$HOME"/* ]]; then
         p=${p#"$HOME"/}
         tilde=1
     elif [ "$p" = "$HOME" ]; then
-        REPLY='~'
+        REPLY="$ZETA_GLYPH_HOME ~"
         return
     fi
 
@@ -64,17 +78,45 @@ __zeta_seg_dir() {
     local n=${#parts[@]}
     local out
 
-    if [ "$n" -le 3 ]; then
-        out="${parts[*]}"
-    else
-        out="${parts[n-2]}/${parts[n-1]}"
+    if [ "$tilde" -eq 1 ]; then
+        # PowerShell keeps '~' plus the last two folders.
+        if [ "$n" -gt 2 ]; then
+            out="${parts[n-2]}/${parts[n-1]}"
+        else
+            out="${parts[*]}"
+        fi
+        REPLY="$ZETA_GLYPH_FOLDER ~/$out"
+        return
     fi
 
-    if [ "$tilde" -eq 1 ]; then
-        REPLY="$ZETA_GLYPH_FOLDER ~/$out"
-    else
-        REPLY="$ZETA_GLYPH_FOLDER /$out"
+    if [ "$win" -eq 1 ]; then
+        local letter=${p:1:1}
+        case "$letter" in
+            a) letter=A;; b) letter=B;; c) letter=C;; d) letter=D;; e) letter=E;; f) letter=F;;
+            g) letter=G;; h) letter=H;; i) letter=I;; j) letter=J;; k) letter=K;; l) letter=L;;
+            m) letter=M;; n) letter=N;; o) letter=O;; p) letter=P;; q) letter=Q;; r) letter=R;;
+            s) letter=S;; t) letter=T;; u) letter=U;; v) letter=V;; w) letter=W;; x) letter=X;;
+            y) letter=Y;; z) letter=Z;;
+        esac
+        rest=${p:2}
+        local display="$letter:$rest"
+        parts=($display)
+        n=${#parts[@]}
+        if [ "$n" -gt 3 ]; then
+            out="${parts[n-3]}/${parts[n-2]}/${parts[n-1]}"
+        else
+            out="$display"
+        fi
+        REPLY="$ZETA_GLYPH_FOLDER $out"
+        return
     fi
+
+    if [ "$n" -gt 3 ]; then
+        out="${parts[n-3]}/${parts[n-2]}/${parts[n-1]}"
+    else
+        out="${parts[*]}"
+    fi
+    REPLY="$ZETA_GLYPH_FOLDER /$out"
 }
 
 __zeta_seg_git() {
