@@ -35,6 +35,35 @@ __zeta_theme_tick() {
     fi
 }
 
+# ---------------------------------------------------------------------------- elevation
+
+# Elevation is fixed for the life of this shell, so probe once at boot. ZETA_ELEVATED=0|1
+# overrides the probe (used by tests and by callers that already know the token state).
+__zeta_detect_elevated() {
+    if [ -n "${ZETA_ELEVATED:-}" ]; then
+        case "$ZETA_ELEVATED" in
+            1|true|yes|on) return 0 ;;
+            0|false|no|off) return 1 ;;
+        esac
+    fi
+    case "${OSTYPE:-}" in
+        msys*|cygwin*|win32*)
+            # MSYS lists the Administrators group only for an elevated token; net session
+            # is a fallback when the group numbering differs between releases.
+            local groups
+            groups=$(id -G 2>/dev/null)
+            case " $groups " in
+                *" 544 "*|*" 114 "*|*" 405504 "*) return 0 ;;
+            esac
+            net session >/dev/null 2>&1
+            return $?
+            ;;
+        *)
+            [ "${EUID:-$(id -u 2>/dev/null)}" = "0" ]
+            ;;
+    esac
+}
+
 # ---------------------------------------------------------------------------- segments
 
 __zeta_seg_dir() {
@@ -183,8 +212,13 @@ __zeta_seg_duration() {
 }
 
 __zeta_seg_context() {
-    if [ -n "${SSH_CONNECTION:-}" ]; then
-        REPLY="${USER:-user}@${HOSTNAME%%.*}"
+    local user=${USERNAME:-${USER:-user}}
+    local arrow=${ZETA_GLYPH_ARROW:-->}
+    local lock=${ZETA_GLYPH_LOCK:-#}
+    if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_CLIENT:-}" ]; then
+        REPLY="$arrow $user@${HOSTNAME%%.*}"
+    elif [ "${__zeta_elevated:-0}" = "1" ]; then
+        REPLY="$lock $user"
     else
         REPLY=''
     fi
@@ -238,7 +272,7 @@ __zeta_build_prompt() {
     local left='' left_plain='' right='' right_plain=''
     local prev_space=1
     local id text rendered
-    local style_var seg_style seg_pad
+    local style_var seg_style seg_pad bg_var is_block
 
     for id in $ZETA_LEFT_SEGMENTS; do
         __zeta_segment "$id"
@@ -247,24 +281,29 @@ __zeta_build_prompt() {
         __zeta_render "$id" "$text"
         rendered=$REPLY
 
-        if [ -n "$left_plain" ] && [ "$prev_space" -eq 0 ]; then
+        # Match PowerShell's Get-ZetaCellLayout: the first cell gets a leading gap
+        # unless it is a block; later cells get a gap after a plain (non-block) cell.
+        style_var="ZETA_SEG_${id}_STYLE"
+        seg_style=${!style_var}
+        bg_var="ZETA_SEG_${id}_BG"
+        is_block=0
+        if [ "$seg_style" = "pill" ] && [ -n "${!bg_var}" ]; then is_block=1; fi
+
+        if [ -z "$left_plain" ]; then
+            if [ "$is_block" -eq 0 ]; then
+                left+=' '
+                left_plain+=' '
+            fi
+        elif [ "$prev_space" -eq 0 ]; then
             left+=' '
             left_plain+=' '
         fi
         left+=$rendered
 
         # Pills carry their own padding spaces; count them in the visible width.
-        style_var="ZETA_SEG_${id}_STYLE"
-        seg_style=${!style_var}
-        if [ "$seg_style" = "pill" ]; then
-            local bg_var="ZETA_SEG_${id}_BG"
-            if [ -n "${!bg_var}" ]; then
-                left_plain+=" $text "
-                prev_space=1
-            else
-                left_plain+=$text
-                prev_space=0
-            fi
+        if [ "$is_block" -eq 1 ]; then
+            left_plain+=" $text "
+            prev_space=1
         else
             left_plain+=$text
             prev_space=0
@@ -519,6 +558,9 @@ zeta() {
 }
 
 # ---------------------------------------------------------------------------- boot
+
+__zeta_elevated=0
+__zeta_detect_elevated && __zeta_elevated=1
 
 if __zeta_theme_load; then
     __zeta_install_prompt

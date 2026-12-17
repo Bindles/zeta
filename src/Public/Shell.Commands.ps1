@@ -279,6 +279,9 @@ function Enter-ZetaShell {
 
             $runtime = Join-Path (Join-Path $script:ModuleRoot 'Shell') 'zeta.bash'
             $environment = Get-ZetaBashEnvironment -ThemePath $themeFile
+            # Pass the PowerShell token state so the prompt's admin context matches exactly.
+            if (Test-ZetaElevated) { $environment['ZETA_ELEVATED'] = '1' }
+            else { $environment['ZETA_ELEVATED'] = '0' }
 
             $rcFile = New-ZetaBashRcFile -TokenPosix $env:ZETA_BASH_CWD_FILE -Environment $environment -RuntimePosix $environment['ZETA_RUNTIME']
 
