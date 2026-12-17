@@ -246,7 +246,7 @@ Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 54 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 57 checks, no Pester needed, runs on 5.1 and 7
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
 
@@ -281,7 +281,7 @@ MIT.
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 54 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 57 checks, no Pester needed |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
 ## License

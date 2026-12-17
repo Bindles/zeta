@@ -599,6 +599,145 @@ printf '%s' "$__zeta_elevated"
     finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
 }
 
+Test-Case 'custom theme without context fg keeps the PowerShell admin tone' {
+    $bash = & $module { Get-ZetaBashPath }
+    if (-not $bash) { return }
+
+    $themeDir = Join-Path $env:ZETA_ROOT 'themes'
+    New-Item -ItemType Directory -Path $themeDir -Force | Out-Null
+    $themeName = 'no-context-fg'
+    $customThemePath = Join-Path $themeDir "$themeName.json"
+    $themeJson = @{
+        name = $themeName
+        palette = @{
+            bg = '#000000'; surface = '#111111'; surface2 = '#222222'
+            text = '#ffffff'; muted = '#888888'; accent = '#00ffff'
+            ok = '#00ff00'; warn = '#ffcc00'; err = '#ff0000'; info = '#00aaff'
+        }
+        glyphs = @{}
+        prompt = @{
+            left = @(
+                @{ segment = 'context'; style = 'plain' },
+                @{ segment = 'dir'; style = 'plain' }
+            )
+            right = @()
+        }
+    } | ConvertTo-Json -Depth 6
+    Set-Content -LiteralPath $customThemePath -Value $themeJson -Encoding UTF8
+
+    $runtime = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Shell/zeta.bash'
+    $probe = Join-Path $env:TEMP ('zeta-theme-tone-' + [Guid]::NewGuid().ToString('N') + '.sh')
+    $previousUser = $env:USERNAME
+    $previousSshConnection = $env:SSH_CONNECTION
+    $previousSshClient = $env:SSH_CLIENT
+    $previousElevated = & $module { $script:ZetaElevatedCache }
+    try {
+        $themeFile = & $module { param($n) Export-ZetaBashTheme -ThemeName $n } $themeName
+        $script = @'
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+export ZETA_THEME_FILE='__THEME__'
+export ZETA_WIDTH=100
+export COLUMNS=100
+export ZETA_ELEVATED=1
+export USERNAME='zeta-admin'
+unset SSH_CONNECTION SSH_CLIENT
+. '__RUNTIME__'
+__zeta_build_prompt
+printf '%s' "$PS1"
+'@
+        $script = $script.Replace('__THEME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $themeFile))
+        $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
+        [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+        $env:USERNAME = 'zeta-admin'
+        Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue
+        Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue
+        & $module { $script:ZetaElevatedCache = $true }
+        $previousWidth = $env:ZETA_WIDTH
+        $previousColor = $env:ZETA_COLOR
+        $env:ZETA_WIDTH = '100'
+        $env:ZETA_COLOR = 'truecolor'
+        try {
+            $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
+            $psOut = & $module { param($n) $script:ZetaConfigCache = $null; $script:ZetaLeftCache = $null; Set-ZetaTheme -Name $n -Confirm:$false | Out-Null; Write-ZetaPrompt -Capture } $themeName
+        }
+        finally {
+            $env:ZETA_WIDTH = $previousWidth
+            $env:ZETA_COLOR = $previousColor
+        }
+
+        Assert-Equal (Remove-ZetaAnsi $psOut) (Remove-ZetaAnsi $bashOut) 'custom theme admin context diverged'
+        $errAnsi = & $module { param($n) $t = Import-ZetaTheme -Name $n; $c = Get-ZetaToneColor -Theme $t -Tone 'err'; ConvertTo-ZetaAnsi -Hex $c -Mode 'truecolor' } $themeName
+        Assert-True ($psOut.Contains($errAnsi)) 'PowerShell did not use the err tone for elevated context'
+        Assert-True ($bashOut.Contains($errAnsi)) 'bash did not use the err tone for elevated context'
+    }
+    finally {
+        & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
+        if ($null -eq $previousUser) { Remove-Item Env:\USERNAME -ErrorAction SilentlyContinue } else { $env:USERNAME = $previousUser }
+        if ($null -eq $previousSshConnection) { Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue } else { $env:SSH_CONNECTION = $previousSshConnection }
+        if ($null -eq $previousSshClient) { Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue } else { $env:SSH_CLIENT = $previousSshClient }
+        Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $customThemePath -Force -ErrorAction SilentlyContinue
+        Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null
+        & $module { Export-ZetaBashTheme -ThemeName 'zeta' | Out-Null }
+    }
+}
+
+Test-Case 'zeta shell bash environment carries the current elevation state' {
+    $expected = '0'
+    if (& $module { Test-ZetaElevated -Refresh }) { $expected = '1' }
+    $session = & $module { Get-ZetaBashEnvironment -Elevation }
+    Assert-Equal $expected $session['ZETA_ELEVATED'] 'session environment has the wrong elevation state'
+    $profileEnv = & $module { Get-ZetaBashEnvironment }
+    Assert-True (-not $profileEnv.ContainsKey('ZETA_ELEVATED')) 'profile environment must not bake the elevation state'
+
+    $rc = & $module {
+        param($envt)
+        New-ZetaBashRcFile -TokenPosix '/c/temp/zeta-elevated-token.txt' -Environment $envt -RuntimePosix $envt['ZETA_RUNTIME']
+    } $session
+    try {
+        $content = Get-Content -LiteralPath $rc -Raw
+        Assert-Match ("export ZETA_ELEVATED='{0}'" -f $expected) $content
+    }
+    finally { Remove-Item -LiteralPath (Split-Path -Parent $rc) -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+Test-Case 'bash elevation detection handles admin group and net session fallback' {
+    $bash = & $module { Get-ZetaBashPath }
+    if (-not $bash) { return }
+
+    $themeFile = & $module { Export-ZetaBashTheme -ThemeName 'zeta' }
+    $runtime = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Shell/zeta.bash'
+    $script = @'
+export ZETA_THEME_FILE='__THEME__'
+. '__RUNTIME__'
+fake=$(mktemp -d)
+printf '#!/usr/bin/env bash\necho 544\n' > "$fake/id"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$fake/net"
+chmod +x "$fake/id" "$fake/net"
+PATH="$fake:$PATH"
+unset ZETA_ELEVATED
+__zeta_detect_elevated; printf 'group=%s ' "$?"
+printf '#!/usr/bin/env bash\necho 197609\n' > "$fake/id"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$fake/net"
+__zeta_detect_elevated; printf 'net=%s ' "$?"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$fake/net"
+__zeta_detect_elevated; printf 'none=%s\n' "$?"
+rm -rf "$fake"
+'@
+    $script = $script.Replace('__THEME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $themeFile))
+    $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
+
+    $probe = Join-Path $env:TEMP ('zeta-elevated-detect-' + [Guid]::NewGuid().ToString('N') + '.sh')
+    [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        $out = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
+        Assert-Match 'group=0 net=0 none=1' $out 'elevation detection branch produced the wrong result'
+    }
+    finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+}
+
 Test-Case 'bash SSH context uses the arrow and user@host form' {
     $bash = & $module { Get-ZetaBashPath }
     if (-not $bash) { return }
@@ -613,25 +752,30 @@ export ZETA_WIDTH=100
 export COLUMNS=100
 export ZETA_ELEVATED=0
 export USERNAME='zeta-ssh'
-export SSH_CONNECTION='10.0.0.2 50000 10.0.0.1 22'
-unset SSH_CLIENT
+__AUTH__
 . '__RUNTIME__'
 __zeta_build_prompt
 printf '%s' "$PS1"
 '@
     $script = $script.Replace('__THEME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $themeFile))
     $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
+    $arrow = & $module { Get-ZetaGlyph 'arrow' }
+    $pattern = [regex]::Escape($arrow) + ' zeta-ssh@[^ ]+'
 
-    $probe = Join-Path $env:TEMP ('zeta-ssh-' + [Guid]::NewGuid().ToString('N') + '.sh')
-    [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
-    try {
-        $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
-        $plain = Remove-ZetaAnsi $bashOut
-        $arrow = & $module { Get-ZetaGlyph 'arrow' }
-        $pattern = [regex]::Escape($arrow) + ' zeta-ssh@[^ ]+'
-        Assert-Match $pattern $plain 'SSH context missing arrow or user@host'
+    foreach ($auth in @(
+        "export SSH_CONNECTION='10.0.0.2 50000 10.0.0.1 22'`nunset SSH_CLIENT",
+        "unset SSH_CONNECTION`nexport SSH_CLIENT='10.0.0.2 50000 10.0.0.1 22'"
+    )) {
+        $probe = Join-Path $env:TEMP ('zeta-ssh-' + [Guid]::NewGuid().ToString('N') + '.sh')
+        $probeScript = $script.Replace('__AUTH__', $auth)
+        [System.IO.File]::WriteAllText($probe, $probeScript.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        try {
+            $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
+            $plain = Remove-ZetaAnsi $bashOut
+            Assert-Match $pattern $plain 'SSH context missing arrow or user@host'
+        }
+        finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
     }
-    finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
 }
 
 Test-Case 'zeta exists inside bash and lists themes' {

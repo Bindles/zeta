@@ -83,6 +83,8 @@ function Export-ZetaBashTheme {
     $text = Get-ZetaToneColor -Theme $theme -Tone 'text'
     $muted = Get-ZetaToneColor -Theme $theme -Tone 'muted'
     $accent = Get-ZetaToneColor -Theme $theme -Tone 'accent'
+    $warn = Get-ZetaToneColor -Theme $theme -Tone 'warn'
+    $err = Get-ZetaToneColor -Theme $theme -Tone 'err'
     $bg = Get-ZetaPaletteValue -Theme $theme -Key 'bg'
 
     $leftIds = @()
@@ -117,6 +119,8 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_ANSI_TEXT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $text -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_MUTED={0}' -f (Get-ZetaBashAnsiLiteral -Hex $muted -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_ACCENT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $accent -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_WARN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $warn -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_ERR={0}' -f (Get-ZetaBashAnsiLiteral -Hex $err -Mode $bashMode)))
     $lines.Add('')
 
     $lines.Add(('ZETA_LEFT_SEGMENTS={0}' -f (ConvertTo-ZetaBashSingleQuoted ($leftIds -join ' '))))
@@ -129,15 +133,17 @@ function Export-ZetaBashTheme {
         $style = 'plain'
         if ($entry.ContainsKey('style') -and $entry.style) { $style = [string]$entry.style }
         $fgValue = $text
+        $fgPinned = $false
         if ($entry.ContainsKey('fg') -and $entry.fg) {
             $resolved = Resolve-ZetaColor -Value ([string]$entry.fg) -Theme $theme
-            if ($resolved) { $fgValue = $resolved }
+            if ($resolved) { $fgValue = $resolved; $fgPinned = $true }
         }
         $bgValue = $null
         if ($entry.ContainsKey('bg') -and $entry.bg) { $bgValue = Resolve-ZetaColor -Value ([string]$entry.bg) -Theme $theme }
 
         $lines.Add(('ZETA_SEG_{0}_STYLE={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted $style)))
         $lines.Add(('ZETA_SEG_{0}_FG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $fgValue -Mode $bashMode)))
+        $lines.Add(('ZETA_SEG_{0}_FG_SET={1}' -f $id, $(if ($fgPinned) { '1' } else { '0' })))
         $lines.Add(('ZETA_SEG_{0}_BG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $bgValue -Background -Mode $bashMode)))
     }
 

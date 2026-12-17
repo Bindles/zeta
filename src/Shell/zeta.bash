@@ -215,10 +215,13 @@ __zeta_seg_context() {
     local user=${USERNAME:-${USER:-user}}
     local arrow=${ZETA_GLYPH_ARROW:-->}
     local lock=${ZETA_GLYPH_LOCK:-#}
+    __zeta_context_tone=''
     if [ -n "${SSH_CONNECTION:-}" ] || [ -n "${SSH_CLIENT:-}" ]; then
         REPLY="$arrow $user@${HOSTNAME%%.*}"
+        __zeta_context_tone=warn
     elif [ "${__zeta_elevated:-0}" = "1" ]; then
         REPLY="$lock $user"
+        __zeta_context_tone=err
     else
         REPLY=''
     fi
@@ -258,8 +261,18 @@ __zeta_render() {
         return
     fi
 
+    # PowerShell falls back to the warn/err tone when a theme leaves context fg unset.
+    if [ "$id" = "context" ] && [ "${ZETA_SEG_context_FG_SET:-1}" = "0" ]; then
+        case "${__zeta_context_tone:-}" in
+            warn) fg=${ZETA_ANSI_WARN:-$fg} ;;
+            err) fg=${ZETA_ANSI_ERR:-$fg} ;;
+        esac
+    fi
+
     local o='\[' c='\]'
-    if [ "$style" = "pill" ] && [ -n "$bg" ]; then
+    local is_block=0
+    if [ "$style" = "pill" ] || [ "$style" = "block" ]; then is_block=1; fi
+    if [ "$is_block" -eq 1 ] && [ -n "$bg" ]; then
         REPLY="${o}${bg}${c}${o}${fg}${c} ${text} ${o}${ZETA_ANSI_RESET}${c}"
     else
         REPLY="${o}${fg}${c}${text}${o}${ZETA_ANSI_RESET}${c}"
@@ -287,7 +300,9 @@ __zeta_build_prompt() {
         seg_style=${!style_var}
         bg_var="ZETA_SEG_${id}_BG"
         is_block=0
-        if [ "$seg_style" = "pill" ] && [ -n "${!bg_var}" ]; then is_block=1; fi
+        case "$seg_style" in
+            pill|block) if [ -n "${!bg_var}" ]; then is_block=1; fi ;;
+        esac
 
         if [ -z "$left_plain" ]; then
             if [ "$is_block" -eq 0 ]; then
@@ -319,12 +334,13 @@ __zeta_build_prompt() {
         right+=$REPLY
         style_var="ZETA_SEG_${id}_STYLE"
         seg_style=${!style_var}
-        if [ "$seg_style" = "pill" ]; then
-            local bg_var="ZETA_SEG_${id}_BG"
-            if [ -n "${!bg_var}" ]; then right_plain+=" $text "; else right_plain+=$text; fi
-        else
-            right_plain+=$text
-        fi
+        case "$seg_style" in
+            pill|block)
+                local bg_var="ZETA_SEG_${id}_BG"
+                if [ -n "${!bg_var}" ]; then right_plain+=" $text "; else right_plain+=$text; fi
+                ;;
+            *) right_plain+=$text ;;
+        esac
     done
 
     local left_len=$(( ${#left_plain} + 2 ))

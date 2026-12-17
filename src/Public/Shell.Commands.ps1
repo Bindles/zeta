@@ -119,7 +119,7 @@ function Get-ZetaBashEnvironment {
     .SYNOPSIS
         Environment a bash session needs to run Zeta's runtime.
     #>
-    param([string]$ThemePath)
+    param([string]$ThemePath, [switch]$Elevation)
 
     $themeFile = $ThemePath
     if (-not $themeFile) { $themeFile = Get-ZetaBashThemePath }
@@ -138,6 +138,10 @@ function Get-ZetaBashEnvironment {
     }
     $core = Get-ZetaCorePath
     if ($core) { $environment['ZETA_CORE'] = ConvertTo-ZetaPosixPath -Path $core }
+    if ($Elevation) {
+        if (Test-ZetaElevated) { $environment['ZETA_ELEVATED'] = '1' }
+        else { $environment['ZETA_ELEVATED'] = '0' }
+    }
     return $environment
 }
 
@@ -278,10 +282,8 @@ function Enter-ZetaShell {
             }
 
             $runtime = Join-Path (Join-Path $script:ModuleRoot 'Shell') 'zeta.bash'
-            $environment = Get-ZetaBashEnvironment -ThemePath $themeFile
             # Pass the PowerShell token state so the prompt's admin context matches exactly.
-            if (Test-ZetaElevated) { $environment['ZETA_ELEVATED'] = '1' }
-            else { $environment['ZETA_ELEVATED'] = '0' }
+            $environment = Get-ZetaBashEnvironment -ThemePath $themeFile -Elevation
 
             $rcFile = New-ZetaBashRcFile -TokenPosix $env:ZETA_BASH_CWD_FILE -Environment $environment -RuntimePosix $environment['ZETA_RUNTIME']
 
