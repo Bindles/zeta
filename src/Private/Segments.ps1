@@ -17,6 +17,7 @@ function Get-ZetaSegmentCell {
         'context' {
             $user = $env:USERNAME
             if (-not $user) { $user = $env:USER }
+            if (-not $user) { $user = 'user' }
             $hostName = [System.Environment]::MachineName
             $remote = [bool]($env:SSH_CONNECTION -or $env:SSH_CLIENT)
             if ($remote) {

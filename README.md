@@ -116,7 +116,8 @@ so use a tab when you need two independent sessions.
 Bash is not a second-class guest. `zeta shell bash` hands bash a generated theme file, so the
 bash prompt renders the **same theme**: same pill, same colours, same glyphs, same truncation.
 The context segment matches too: an elevated shell shows the lock and user, and SSH shows the
-arrow and user@host. Regression tests assert the two prompts match after stripping ANSI.
+arrow and user@host. Regression tests assert the two prompts match after stripping ANSI, both
+under home and outside it.
 
 | | PowerShell | Git Bash |
 |---|---|---|
@@ -246,7 +247,7 @@ Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 57 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 58 checks, no Pester needed, runs on 5.1 and 7
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
 
@@ -281,7 +282,7 @@ MIT.
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 57 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 58 checks, no Pester needed |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
 ## License

@@ -207,10 +207,19 @@ function Get-ZetaDisplayPath {
     $homePath = $HOME
     if (-not $homePath) { $homePath = $env:USERPROFILE }
     if (-not $homePath) { $homePath = $env:HOME }
+    if ($homePath -and $homePath.Length -gt 1) { $homePath = $homePath.TrimEnd('\', '/') }
 
     $display = $Path
-    if ($homePath -and $Path.StartsWith($homePath, [StringComparison]::OrdinalIgnoreCase)) {
-        $display = '~' + $Path.Substring($homePath.Length)
+    if ($homePath) {
+        $comparison = [StringComparison]::Ordinal
+        if ($script:ZetaIsWindows) { $comparison = [StringComparison]::OrdinalIgnoreCase }
+        if ($Path.StartsWith($homePath, $comparison)) {
+            $rest = $Path.Substring($homePath.Length)
+            # Only a path boundary makes it home; C:\Users\me2 is not C:\Users\me.
+            if ($rest.Length -eq 0 -or $rest.StartsWith('\') -or $rest.StartsWith('/')) {
+                $display = '~' + $rest
+            }
+        }
     }
     $display = $display -replace '\\', '/'
     if ($display.Length -gt 1 -and $display.EndsWith('/')) { $display = $display.TrimEnd('/') }

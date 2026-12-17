@@ -76,6 +76,7 @@ __zeta_seg_dir() {
             local drive=${p:0:1}
             local rest=${p:2}
             rest=${rest//\\//}
+            while [ "${rest%/}" != "$rest" ]; do rest=${rest%/}; done
             p="/${drive,}$rest"
             win=1
             ;;
@@ -94,12 +95,24 @@ __zeta_seg_dir() {
     fi
 
     local tilde=0
-    if [ -n "$HOME" ] && [ "$p" != "$HOME" ] && [[ $p == "$HOME"/* ]]; then
-        p=${p#"$HOME"/}
-        tilde=1
-    elif [ "$p" = "$HOME" ]; then
-        REPLY="$ZETA_GLYPH_HOME ~"
-        return
+    local home=${HOME:-}
+    if [ -n "$home" ] && [ "$home" != "/" ]; then home=${home%/}; fi
+    if [ -n "$home" ]; then
+        local cmp_p=$p cmp_home=$home
+        case "${OSTYPE:-}" in
+            msys*|cygwin*|win32*)
+                # Windows paths ignore case; Git Bash can keep the typed case in PWD.
+                cmp_p=${p,,}
+                cmp_home=${home,,}
+                ;;
+        esac
+        if [ "$cmp_p" = "$cmp_home" ]; then
+            REPLY="$ZETA_GLYPH_HOME ~"
+            return
+        elif [[ $cmp_p == "$cmp_home"/* ]]; then
+            p=${p:${#home}+1}
+            tilde=1
+        fi
     fi
 
     local IFS='/'

@@ -574,6 +574,114 @@ printf '%s' "$PS1"
     }
 }
 
+Test-Case 'bash and PowerShell match on a non-home path with admin context' {
+    $bash = & $module { Get-ZetaBashPath }
+    if (-not $bash) { return }
+
+    $themeFile = & $module { Export-ZetaBashTheme -ThemeName 'zeta' }
+    $runtime = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Shell/zeta.bash'
+    $corePath = & $module { Get-ZetaCorePath }
+
+    $script = @'
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+export ZETA_THEME_FILE='__THEME__'
+export ZETA_CORE='__CORE__'
+export ZETA_WIDTH=100
+export COLUMNS=100
+export ZETA_ELEVATED=1
+export USERNAME='zeta-admin'
+unset SSH_CONNECTION SSH_CLIENT
+. '__RUNTIME__'
+__zeta_build_prompt
+printf '%s' "$PS1"
+'@
+    $script = $script.Replace('__THEME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $themeFile))
+    $script = $script.Replace('__RUNTIME__', (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $runtime))
+    $script = $script.Replace('__CORE__', $(if ($corePath) { & $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $corePath } else { '' }))
+
+    $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd('\', '/')
+    $previousUser = $env:USERNAME
+    $previousSshConnection = $env:SSH_CONNECTION
+    $previousSshClient = $env:SSH_CLIENT
+    $previousElevated = & $module { $script:ZetaElevatedCache }
+    $nonHomeRoot = $null
+    $probe = $null
+    $pushed = $false
+    try {
+        # Pick a writable root outside $HOME so the test covers non-home truncation
+        # without depending on the CI user or workspace layout.
+        $candidates = @()
+        if ($env:PUBLIC) { $candidates += $env:PUBLIC }
+        $candidates += [System.IO.Path]::GetTempPath()
+        foreach ($candidate in $candidates) {
+            if (-not $candidate) { continue }
+            $full = [System.IO.Path]::GetFullPath($candidate).TrimEnd('\', '/')
+            if ($full -eq $homeFull) { continue }
+            if ($full.StartsWith($homeFull + [System.IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            try {
+                $probeRoot = Join-Path $full ('zeta-nonhome-' + [Guid]::NewGuid().ToString('N'))
+                New-Item -ItemType Directory -Path $probeRoot -Force -ErrorAction Stop | Out-Null
+                $nonHomeRoot = $probeRoot
+                break
+            }
+            catch { }
+        }
+        Assert-True ($null -ne $nonHomeRoot) 'could not create a writable non-home test directory'
+        $nonHomeName = Split-Path -Leaf $nonHomeRoot
+        $parityDir = Join-Path $nonHomeRoot 'alpha/beta'
+        New-Item -ItemType Directory -Path $parityDir -Force | Out-Null
+
+        $probe = Join-Path $env:TEMP ('zeta-nonhome-' + [Guid]::NewGuid().ToString('N') + '.sh')
+        [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+
+        $env:USERNAME = 'zeta-admin'
+        Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue
+        Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue
+        & $module { $script:ZetaElevatedCache = $true }
+        Push-Location -LiteralPath $parityDir
+        $pushed = $true
+        $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
+
+        $previousWidth = $env:ZETA_WIDTH
+        $previousColor = $env:ZETA_COLOR
+        $env:ZETA_WIDTH = '100'
+        $env:ZETA_COLOR = 'truecolor'
+        try {
+            $psOut = & $module { $script:ZetaConfigCache = $null; $script:ZetaLeftCache = $null; Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null; Write-ZetaPrompt -Capture }
+        }
+        finally {
+            $env:ZETA_WIDTH = $previousWidth
+            $env:ZETA_COLOR = $previousColor
+        }
+
+        $plainPs = Remove-ZetaAnsi $psOut
+        $plainBash = Remove-ZetaAnsi $bashOut
+        Assert-Equal $plainPs $plainBash 'bash and PowerShell diverged on a non-home path'
+        $lock = & $module { Get-ZetaGlyph 'lock' }
+        Assert-True ($plainPs.Contains("$lock zeta-admin")) ("admin context missing lock/user: {0}" -f $plainPs)
+        Assert-True (-not $plainPs.Contains('zeta-admin@')) 'admin context must not use the SSH form'
+        $expectedPath = "$nonHomeName/alpha/beta"
+        Assert-True ($plainPs.Contains($expectedPath)) ("non-home path not shown as expected ({0}): {1}" -f $expectedPath, $plainPs)
+        Assert-True (-not $plainPs.Contains('~')) 'non-home path must not use the home shortcut'
+
+        # A sibling whose name starts with the home folder name is not home.
+        $sibling = & $module { param($p) Get-ZetaDisplayPath -Path $p -MaxSegments 3 -Shorten } ($HOME + '2/foo')
+        Assert-True (-not $sibling.StartsWith('~')) ("home-prefix sibling was treated as home: {0}" -f $sibling)
+        $underHome = & $module { param($p) Get-ZetaDisplayPath -Path $p -MaxSegments 3 -Shorten } (Join-Path $HOME 'alpha/beta')
+        Assert-True ($underHome.StartsWith('~/')) ("home path lost its shortcut: {0}" -f $underHome)
+    }
+    finally {
+        if ($pushed) { Pop-Location }
+        & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
+        if ($null -eq $previousUser) { Remove-Item Env:\USERNAME -ErrorAction SilentlyContinue } else { $env:USERNAME = $previousUser }
+        if ($null -eq $previousSshConnection) { Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue } else { $env:SSH_CONNECTION = $previousSshConnection }
+        if ($null -eq $previousSshClient) { Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue } else { $env:SSH_CLIENT = $previousSshClient }
+        if ($probe) { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+        if ($nonHomeRoot) { Remove-Item -LiteralPath $nonHomeRoot -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 Test-Case 'bash elevation probe agrees with PowerShell' {
     $bash = & $module { Get-ZetaBashPath }
     if (-not $bash) { return }
@@ -762,19 +870,57 @@ printf '%s' "$PS1"
     $arrow = & $module { Get-ZetaGlyph 'arrow' }
     $pattern = [regex]::Escape($arrow) + ' zeta-ssh@[^ ]+'
 
-    foreach ($auth in @(
-        "export SSH_CONNECTION='10.0.0.2 50000 10.0.0.1 22'`nunset SSH_CLIENT",
-        "unset SSH_CONNECTION`nexport SSH_CLIENT='10.0.0.2 50000 10.0.0.1 22'"
-    )) {
-        $probe = Join-Path $env:TEMP ('zeta-ssh-' + [Guid]::NewGuid().ToString('N') + '.sh')
-        $probeScript = $script.Replace('__AUTH__', $auth)
-        [System.IO.File]::WriteAllText($probe, $probeScript.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
-        try {
-            $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
-            $plain = Remove-ZetaAnsi $bashOut
-            Assert-Match $pattern $plain 'SSH context missing arrow or user@host'
+    $sshRoot = Join-Path $HOME ('.zeta-ssh-' + [Guid]::NewGuid().ToString('N'))
+    $sshDir = Join-Path $sshRoot 'alpha/beta'
+    New-Item -ItemType Directory -Path $sshDir -Force | Out-Null
+    $previousUser = $env:USERNAME
+    $previousSshConnection = $env:SSH_CONNECTION
+    $previousSshClient = $env:SSH_CLIENT
+    $previousElevated = & $module { $script:ZetaElevatedCache }
+    $previousWidth = $env:ZETA_WIDTH
+    $previousColor = $env:ZETA_COLOR
+    $pushed = $false
+    try {
+        $env:USERNAME = 'zeta-ssh'
+        $env:ZETA_WIDTH = '100'
+        $env:ZETA_COLOR = 'truecolor'
+        & $module { $script:ZetaElevatedCache = $false }
+        Push-Location -LiteralPath $sshDir
+        $pushed = $true
+
+        foreach ($auth in @(
+            @{ Bash = "export SSH_CONNECTION='10.0.0.2 50000 10.0.0.1 22'`nunset SSH_CLIENT"; Connection = '10.0.0.2 50000 10.0.0.1 22'; Client = $null },
+            @{ Bash = "unset SSH_CONNECTION`nexport SSH_CLIENT='10.0.0.2 50000 10.0.0.1 22'"; Connection = $null; Client = '10.0.0.2 50000 10.0.0.1 22' }
+        )) {
+            $probe = Join-Path $env:TEMP ('zeta-ssh-' + [Guid]::NewGuid().ToString('N') + '.sh')
+            $probeScript = $script.Replace('__AUTH__', $auth.Bash)
+            [System.IO.File]::WriteAllText($probe, $probeScript.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+            try {
+                if ($null -eq $auth.Connection) { Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue }
+                else { $env:SSH_CONNECTION = $auth.Connection }
+                if ($null -eq $auth.Client) { Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue }
+                else { $env:SSH_CLIENT = $auth.Client }
+
+                $bashOut = (& $bash (& $module { param($p) ConvertTo-ZetaPosixPath -Path $p } $probe) 2>$null) -join "`n"
+                $psOut = & $module { $script:ZetaConfigCache = $null; $script:ZetaLeftCache = $null; Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null; Write-ZetaPrompt -Capture }
+                $plainPs = Remove-ZetaAnsi $psOut
+                $plainBash = Remove-ZetaAnsi $bashOut
+                Assert-Equal $plainPs $plainBash 'bash and PowerShell SSH context diverged'
+                Assert-Match $pattern $plainPs 'PowerShell SSH context missing arrow or user@host'
+                Assert-Match $pattern $plainBash 'bash SSH context missing arrow or user@host'
+            }
+            finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
         }
-        finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
+    }
+    finally {
+        if ($pushed) { Pop-Location }
+        & $module { param($value) $script:ZetaElevatedCache = $value } $previousElevated
+        if ($null -eq $previousUser) { Remove-Item Env:\USERNAME -ErrorAction SilentlyContinue } else { $env:USERNAME = $previousUser }
+        if ($null -eq $previousSshConnection) { Remove-Item Env:\SSH_CONNECTION -ErrorAction SilentlyContinue } else { $env:SSH_CONNECTION = $previousSshConnection }
+        if ($null -eq $previousSshClient) { Remove-Item Env:\SSH_CLIENT -ErrorAction SilentlyContinue } else { $env:SSH_CLIENT = $previousSshClient }
+        $env:ZETA_WIDTH = $previousWidth
+        $env:ZETA_COLOR = $previousColor
+        Remove-Item -LiteralPath $sshRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
