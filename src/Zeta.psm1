@@ -3,10 +3,10 @@
 Set-StrictMode -Version 2.0
 
 $script:ModuleRoot  = $PSScriptRoot
-$script:ZetaVersion = '1.1.0'
+$script:ZetaVersion = '2.0.0'
 $script:ZetaBoot    = [DateTime]::UtcNow
 
-$privateOrder = @('Compat', 'Config', 'Theme', 'Render', 'Cache', 'Sensors', 'Segments', 'Bash', 'Studio', 'Prompt', 'Plugins', 'Terminal')
+$privateOrder = @('Compat', 'Config', 'Theme', 'ShellIntegration', 'Render', 'Cache', 'Sensors', 'Segments', 'Bash', 'Studio', 'Nova', 'Prompt', 'Plugins', 'Terminal')
 foreach ($name in $privateOrder) {
     $path = Join-Path (Join-Path $PSScriptRoot 'Private') "$name.ps1"
     if (Test-Path -LiteralPath $path) { . $path }
@@ -44,6 +44,9 @@ Export-ModuleMember -Function @(
     'Measure-ZetaPrompt'
     'Install-ZetaTerminalProfile'
     'Update-Zeta'
+    'Install-ZetaProfile'
     'Uninstall-Zeta'
+    'Show-ZetaDashboard'
+    'Enable-ZetaNova'
     'zeta'
 )

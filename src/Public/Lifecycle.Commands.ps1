@@ -37,6 +37,60 @@ function Update-Zeta {
     Write-Host ("Zeta updated {0} -> {1}. Restart the shell." -f $before, $after) -ForegroundColor Green
 }
 
+function Install-ZetaProfile {
+    <#
+    .SYNOPSIS
+        Add the Zeta marker block to your PowerShell profile (CurrentUserAllHosts).
+
+    .DESCRIPTION
+        Useful after installing from the PowerShell Gallery: Import-Module Zeta, run
+        Initialize-Zeta once, then call Install-ZetaProfile so future shells load Zeta.
+        Idempotent: the block is replaced, never duplicated.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+
+    $profilePath = $PROFILE.CurrentUserAllHosts
+    if (-not $profilePath) {
+        $documents = [Environment]::GetFolderPath('MyDocuments')
+        $profilePath = Join-Path $documents 'PowerShell\profile.ps1'
+    }
+    if (-not $PSCmdlet.ShouldProcess($profilePath, 'install Zeta profile block')) { return $profilePath }
+
+    $profileDir = Split-Path -Parent $profilePath
+    if ($profileDir -and -not (Test-Path -LiteralPath $profileDir)) {
+        New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+    }
+
+    $zetaDir = Split-Path -Parent $script:ModuleRoot
+    $modulesRoot = ''
+    if ((Split-Path -Leaf $zetaDir) -eq 'Zeta') { $modulesRoot = Split-Path -Parent $zetaDir }
+
+    $blockLines = @(
+        '# >>> zeta initialize >>>'
+    )
+    if ($modulesRoot) {
+        $blockLines += ('$zetaModuleRoot = ''{0}''' -f $modulesRoot)
+        $blockLines += 'if ((Test-Path -LiteralPath $zetaModuleRoot) -and ($env:PSModulePath -notlike "*$zetaModuleRoot*")) { $env:PSModulePath = $zetaModuleRoot + ";" + $env:PSModulePath }'
+    }
+    $blockLines += @(
+        'Import-Module Zeta -ErrorAction SilentlyContinue'
+        'if (Get-Command Initialize-Zeta -ErrorAction SilentlyContinue) { Initialize-Zeta | Out-Null }'
+        'Remove-Variable zetaModuleRoot -ErrorAction SilentlyContinue'
+        '# <<< zeta initialize <<<'
+    )
+    $block = $blockLines -join "`r`n"
+
+    $existing = ''
+    if (Test-Path -LiteralPath $profilePath) { $existing = Get-Content -LiteralPath $profilePath -Raw }
+    $pattern = '(?ms)^# >>> zeta initialize >>>.*?^# <<< zeta initialize <<<\s*'
+    $cleaned = [regex]::Replace($existing, $pattern, '')
+    $updated = ($cleaned.TrimEnd() + "`r`n`r`n" + $block + "`r`n").TrimStart()
+    Set-Content -LiteralPath $profilePath -Value $updated -Encoding UTF8
+    Write-Host ("Zeta profile block written: {0}" -f $profilePath) -ForegroundColor Green
+    return $profilePath
+}
+
 function Uninstall-Zeta {
     <#
     .SYNOPSIS

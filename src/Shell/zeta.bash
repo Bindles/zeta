@@ -306,6 +306,14 @@ __zeta_seg_clock() {
     printf -v REPLY '%(%H:%M)T' -1
 }
 
+__zeta_seg_time() {
+    printf -v REPLY '%(%H:%M:%S)T' -1
+}
+
+__zeta_seg_date() {
+    printf -v REPLY '%(%Y-%m-%d)T' -1
+}
+
 __zeta_seg_duration() {
     if [ "${ZETA_BASH_DURATION:-0}" = "1" ] && [ -n "${__zeta_cmd_start:-}" ] && [ -n "${EPOCHREALTIME:-}" ]; then
         local now=${EPOCHREALTIME/./}
@@ -343,7 +351,9 @@ __zeta_segment() {
         git) __zeta_seg_git ;;
         venv) __zeta_seg_venv ;;
         status) __zeta_seg_status ;;
-        clock|time) __zeta_seg_clock ;;
+        clock) __zeta_seg_clock ;;
+        time) __zeta_seg_time ;;
+        date) __zeta_seg_date ;;
         duration) __zeta_seg_duration ;;
         context) __zeta_seg_context ;;
         *) REPLY='' ;;
@@ -352,6 +362,61 @@ __zeta_segment() {
 
 # ---------------------------------------------------------------------------- rendering
 
+# Round a non-negative rational to the nearest integer, ties to even (.NET Math.Round).
+__zeta_round_channel() {
+    local num=$1 den=$2 q rem
+    q=$(( num / den ))
+    rem=$(( num % den ))
+    if [ $(( rem * 2 )) -gt "$den" ] || { [ $(( rem * 2 )) -eq "$den" ] && [ $(( q % 2 )) -eq 1 ]; }; then
+        q=$(( q + 1 ))
+    fi
+    __zeta_round_result=$q
+}
+
+# Build a block cell with a per-character background gradient. Returns 1 when the
+# segment has no usable gradient, so the caller can use the normal block renderer.
+__zeta_render_gradient() {
+    local text=$1 fg=$2 bold_part=$3 gradient=$4
+    [ -n "$gradient" ] || return 1
+    local o='\[' c='\]'
+    local IFS=';'
+    local -a raw_stops=()
+    read -ra raw_stops <<< "$gradient"
+    local -a g_r=() g_g=() g_b=()
+    local stop sr sg sb
+    for stop in "${raw_stops[@]}"; do
+        IFS=',' read -r sr sg sb <<< "$stop"
+        g_r+=("$sr")
+        g_g+=("$sg")
+        g_b+=("$sb")
+    done
+    local n=${#g_r[@]}
+    [ "$n" -ge 2 ] || return 1
+    local out="${o}${fg}${c}${bold_part}"
+    local padded=" ${text} "
+    local segs=$(( n - 1 ))
+    local denom=$(( ${#padded} - 1 ))
+    if [ "$denom" -lt 1 ]; then denom=1; fi
+    local esc=$'\033'
+    local i scaled idx local_num next ar ag ab br bgr bgb rr gg bb seq
+    for (( i=0; i<${#padded}; i++ )); do
+        scaled=$(( i * segs ))
+        idx=$(( scaled / denom ))
+        if [ "$idx" -ge $(( n - 1 )) ]; then idx=$(( n - 2 )); fi
+        local_num=$(( scaled - idx * denom ))
+        next=$(( idx + 1 ))
+        ar=${g_r[$idx]}; ag=${g_g[$idx]}; ab=${g_b[$idx]}
+        br=${g_r[$next]}; bgr=${g_g[$next]}; bgb=${g_b[$next]}
+        __zeta_round_channel $(( ar * denom + (br - ar) * local_num )) "$denom"; rr=$__zeta_round_result
+        __zeta_round_channel $(( ag * denom + (bgr - ag) * local_num )) "$denom"; gg=$__zeta_round_result
+        __zeta_round_channel $(( ab * denom + (bgb - ab) * local_num )) "$denom"; bb=$__zeta_round_result
+        printf -v seq '%s[48;2;%d;%d;%dm' "$esc" "$rr" "$gg" "$bb"
+        out="${out}${o}${seq}${c}${padded:$i:1}"
+    done
+    REPLY="${out}${o}${ZETA_ANSI_RESET}${c}"
+    return 0
+}
+
 # Wrap a raw ANSI sequence so readline knows it is zero-width.
 __zeta_render() {
     local id=$1
@@ -359,9 +424,15 @@ __zeta_render() {
     local style_var="ZETA_SEG_${id}_STYLE"
     local fg_var="ZETA_SEG_${id}_FG"
     local bg_var="ZETA_SEG_${id}_BG"
+    local bold_var="ZETA_SEG_${id}_BOLD"
+    local dim_var="ZETA_SEG_${id}_DIM"
+    local gradient_var="ZETA_SEG_${id}_GRADIENT"
     local style=${!style_var}
     local fg=${!fg_var}
     local bg=${!bg_var}
+    local bold=${!bold_var}
+    local dim=${!dim_var}
+    local gradient=${!gradient_var}
     [ -z "$style" ] && style=plain
 
     if [ "${ZETA_COLOR:-truecolor}" = "none" ]; then
@@ -389,10 +460,17 @@ __zeta_render() {
     local o='\[' c='\]'
     local is_block=0
     if [ "$style" = "pill" ] || [ "$style" = "block" ]; then is_block=1; fi
+    local bold_part=''
+    if [ "$bold" = "1" ] && [ -n "${ZETA_ANSI_BOLD:-}" ]; then bold_part="${o}${ZETA_ANSI_BOLD}${c}"; fi
+    local dim_part=''
+    if [ "$dim" = "1" ] && [ -n "${ZETA_ANSI_DIM:-}" ]; then dim_part="${o}${ZETA_ANSI_DIM}${c}"; fi
+    if [ "$is_block" -eq 1 ] && [ -n "$bg" ] && __zeta_render_gradient "$text" "$fg" "$bold_part" "$gradient"; then
+        return
+    fi
     if [ "$is_block" -eq 1 ] && [ -n "$bg" ]; then
-        REPLY="${o}${bg}${c}${o}${fg}${c} ${text} ${o}${ZETA_ANSI_RESET}${c}"
+        REPLY="${o}${bg}${c}${o}${fg}${c}${bold_part} ${text} ${o}${ZETA_ANSI_RESET}${c}"
     else
-        REPLY="${o}${fg}${c}${text}${o}${ZETA_ANSI_RESET}${c}"
+        REPLY="${o}${fg}${c}${bold_part}${dim_part}${text}${o}${ZETA_ANSI_RESET}${c}"
     fi
 }
 

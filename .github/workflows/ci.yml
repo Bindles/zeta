@@ -32,3 +32,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run cargo tests
         run: cargo test --manifest-path crates/zeta-core/Cargo.toml
+
+  package:
+    name: Package check
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build release bundle
+        shell: pwsh
+        run: ./package.ps1 -SkipBuild -SkipTests

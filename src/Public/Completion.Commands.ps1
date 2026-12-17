@@ -126,10 +126,11 @@ Register-ArgumentCompleter -CommandName 'zeta' -ScriptBlock {
     $candidates = @()
     switch ($position) {
         0 {
-            $candidates = @('theme', 'plugin', 'config', 'segments', 'completion', 'shell', 'doctor', 'ui', 'bench', 'update', 'reload', 'version', 'help')
+                                $candidates = @('nova', 'dash', 'banner', 'theme', 'plugin', 'config', 'segments', 'completion', 'shell', 'doctor', 'ui', 'bench', 'update', 'reload', 'version', 'help')
         }
         1 {
             switch ($first) {
+                'dash' { $candidates = @('watch', 'json', 'plain') }
                 'theme' { $candidates = @('list', 'set', 'show', 'edit', 'next', 'prev') }
                 'plugin' { $candidates = @('list', 'add', 'remove') }
                 'config' { $candidates = @('get', 'set') }

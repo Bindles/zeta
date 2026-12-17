@@ -26,10 +26,10 @@ screenshot automation.
 | Suite | Windows PowerShell 5.1 | PowerShell 7.6.11 |
 |---|---|---|
 | `cargo test` (Rust) | **8 passed** | **8 passed** |
-| `tests/Verify.ps1` | **68 passed, 0 failed** | **68 passed, 0 failed** |
+| `tests/Verify.ps1` | **75 passed, 0 failed** | **75 passed, 0 failed** |
 | `build.ps1` parse check | clean | clean |
 
-The suite covers: theme parsing for all 6 themes, truecolor/256/16-colour SGR emission,
+The suite covers: theme parsing for all 7 themes, truecolor/256/16-colour SGR emission,
 `NO_COLOR`, glyph tiers (including the plain ASCII prompt with no `+-` and the single `~` at
 home), two-line rendering, escape-leak detection, narrow-width layout, duration formatting
 and its 500 ms threshold, exit-status rendering, git sensor parity between the Rust and
@@ -38,31 +38,42 @@ dead-directory pruning, plugin discovery and loading, module-scope plugin helper
 modes (reading the live PSReadLine bindings back), `zeta` argument completion, `zeta theme
 next/prev` and `zeta config get/set` persistence, the 20-segment catalogue, predictive-mode
 acceptance where supported, delta config persistence, PSReadLine colour acceptance, the
-Windows Terminal fragment, doctor, and the benchmark. The prompt-parity checks strip ANSI and
-mask `HH:MM` clock text so a minute rollover cannot flake.
+Windows Terminal fragment, doctor, and the benchmark. NOVA checks cover the gradient helpers
+and theme, Bash/PowerShell gradient-pill parity, the exact OSC protocol builders, live-prompt
+integration and clickable directory, clean capture mode, dashboard text/JSON/banner,
+`zeta nova` persistence, new completion words, and prompt marks in the terminal fragment. The prompt-parity checks strip ANSI and mask
+`HH:MM` clock text so a minute rollover cannot flake.
 
 ## Prompt latency
 
 `Measure-ZetaPrompt`, warm state, width 100, truecolor, unicode glyphs, no repository in the
-working directory. Run on 2026-12-17 against the installed **1.1.0** module.
+working directory, **NOVA default theme**. Run on 2026-12-17 against the source **2.0.0** module.
 
 | Host | Mode | Min | P50 | Avg | P95 | Max |
 |---|---|---|---|---|---|---|
-| 5.1 | async (warm) | 4.30 ms | **5.50 ms** | 7.85 ms | 10.88 ms | 145.9 ms¹ |
-| 5.1 | synchronous | 12.61 ms | 14.61 ms | 20.80 ms | 49.50 ms | 59.73 ms |
-| 7.6.11 | async (warm) | 2.33 ms | **3.38 ms** | 5.49 ms | 7.03 ms | 158.3 ms¹ |
-| 7.6.11 | synchronous | 9.37 ms | 11.73 ms | 12.50 ms | 22.45 ms | 23.61 ms |
+| 5.1 | async (warm) | 5.34 ms | **6.75 ms** | 9.66 ms | 10.53 ms | 185.8 ms¹ |
+| 5.1 | synchronous | 23.65 ms | 26.42 ms | 26.37 ms | 29.15 ms | 30.42 ms |
+| 7.6.11 | async (warm) | 2.42 ms | **3.42 ms** | 5.40 ms | 6.07 ms | 141.8 ms¹ |
+| 7.6.11 | synchronous | 11.82 ms | 13.54 ms | 14.01 ms | 17.46 ms | 17.53 ms |
 
 ¹ first render in a process pays JIT for the render path. `zeta doctor` discards one warm-up
 render before timing, which is why its figure is not skewed by it.
 
-The async design is worth **2.7×** on 5.1 and **3.5×** on PS7 against the blocking path.
-The earlier 1.0.0 run measured 4.48 ms (5.1) and 2.05 ms (PS 7.6.6) P50; ±1–2 ms between
-runs and hosts is normal load noise on this machine.
+The async design is worth about **3.9×** on 5.1 and **4.0×** on PS7 against the blocking path
+for the richer NOVA prompt (more segments plus per-character gradient). Earlier runs with the
+older `zeta` theme measured 5.50 ms (5.1) and 3.38 ms (PS 7.6.11) async in 1.1.0, and 4.48 ms
+(5.1) and 2.05 ms (PS 7.6.6) in 1.0.0; ±1–2 ms between runs and hosts is normal load noise.
+
+Two fixes came out of measuring NOVA: the battery sensor now uses the WinForms power-status
+API instead of `Get-CimInstance Win32_Battery` (80–240 ms per synchronous render), and project
+language detection uses native filtered file lookups instead of `Get-ChildItem` (which scanned
+thousands of files in the `%TEMP%` parent folder, ~50–220 ms). Gradient stops are parsed once
+per render.
 
 ## Startup (fresh process → first prompt)
 
-Measured on 1.0.0; these paths did not change in 1.1.0 and were not re-measured.
+Measured on 1.0.0; not re-measured in 1.1.0 or 2.0.0 (2.0 adds a one-time WinForms load for
+the battery sensor and an optional startup banner).
 
 | Host | Import | Initialize | First `prompt` | **Time to prompt** |
 |---|---|---|---|---|
@@ -149,7 +160,8 @@ match exactly.
 |---|---|
 | `Export-ZetaBashTheme` output passes `bash -n` | pass |
 | bash prompt == PowerShell prompt (stripped) | **identical** (`╭─ ▸ ~/projects/Default … 16:44` / `╰─❯`) |
-| `zeta` exists in bash and lists all 6 themes | pass |
+| `zeta` exists in bash and lists all 7 themes | pass |
+| `nova` gradient pill: Bash vs PowerShell visible text, gradient sequence count and non-gradient colours | identical (a channel can differ by 1 at a rounding boundary) |
 | theme change republishes `~/.zeta/theme.bash` | pass |
 | generated rcfile boots the runtime with the right theme | pass (`gruvbox-dark\|function`) |
 | `~/.bashrc` hook is idempotent and keeps user lines | pass |
@@ -190,6 +202,24 @@ Unverified: how the installed prompt looks inside a live Windows Terminal tab (t
 `+-` screenshot came from the old 1.0.0 module; the new output above is from a process, not a
 screenshot), legacy conhost rendering on 5.1, and interactive PSReadLine redraw behaviour.
 
+## NOVA (2.0.0)
+
+| Assertion | Result |
+|---|---|
+| `nova` theme defines a gradient pill; `Get-ZetaGradientColor` midpoint `#000000`→`#ffffff` is `#808080` | pass |
+| Gradient text uses `38;2;`, gradient pill emits `48;2;` per character, rendered NOVA prompt has ≥10 gradient background sequences | pass |
+| Exact OSC bytes: `133;A`, `133;D;7`, `9;4;0`, `9;4;3`, `777;notify;...`, `8;;file:///...`, `file:///C:/Users/me/my%20project` | pass |
+| Live prompt (`ZETA_SHELL_INTEGRATION=1`) contains `133;A`, `133;B`, OSC 7, OSC 9;9, `9;4;0` reset and an OSC 8 directory link; stripped text has no OSC leak; `-Capture` has no marks | pass |
+| Dashboard plain text shows `ZETA // NOVA`, `ORBITAL COMMAND DECK`, `LATENCY PULSE` and `COMMAND DECK`; JSON includes version, Features and History; banner text renders | pass |
+| `zeta nova -NoBanner` selects/persists `nova`, enables shell integration, notifications, hyperlinks and banner; effective theme after cache reset is `nova` | pass |
+| Completion includes `nova`, `dash`, `watch`, `banner`; terminal fragment enables `autoMarkPrompts` and `showMarksOnScrollbar` | pass |
+| `tests/Verify.ps1` on Windows PowerShell 5.1 and PowerShell 7.6.11 | **75 passed, 0 failed** on both |
+| `package.ps1` locally | zip 270 KB, nupkg 241 KB, staging tree, `Zeta.sha256`, bootstrap `install.ps1` produced |
+| One-line release installer | not exercised against GitHub before the release exists; bootstrap path downloads `install.ps1`/`Zeta.zip`/`Zeta.sha256`, verifies SHA256 and runs the inner installer |
+
+Gradient pills, OSC sequences and the banner were verified as strings from fresh processes, not
+screenshotted in a Windows Terminal tab.
+
 ## What is still not verified
 
 1. **Interactive feel** — predictive suggestions, dropdown navigation, Esc/Enter behaviour and
@@ -215,5 +245,5 @@ Import-Module .\src\Zeta.psd1 -Force
 Initialize-Zeta
 Measure-ZetaPrompt -Count 100
 Measure-ZetaPrompt -Synchronous -Count 30
-# ./tests/Verify.ps1 reports 68 checks; both hosts must show 68 passed, 0 failed
+# ./tests/Verify.ps1 reports 75 checks; both hosts must show 75 passed, 0 failed
 ```

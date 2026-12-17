@@ -3,7 +3,9 @@
 > **One line:** `oh-my-zsh`-class framework for PowerShell. Same shell semantics you already
 > have (every cmdlet, every module, every .NET type), a modern prompt/framework on top.
 
-Status: **v1.1.0 "prompt polish" implemented**, see `README.md` and `docs/MEASURED.md`.
+Status: **v2.0.0 "NOVA" implemented** (default `nova` theme, gradients, shell integration,
+`zeta dash`, `zeta nova`, packaging + release workflow). The 1.1.0 snapshot lives at tag
+`v1.1.0` / branch `snapshot/v1.1.0`. See `README.md`, `CHANGELOG.md` and `docs/MEASURED.md`.
 
 ---
 
@@ -37,14 +39,14 @@ The question "ps1 or rust?" is a false binary. Both, with a hard boundary.
 
 | Metric | Measured |
 |---|---|
-| prompt render, warm, async | **5.50 ms** P50 on 5.1, **3.38 ms** P50 on PS 7.6.11 (1.1.0 run) |
-| prompt render, all sensors blocking, cold cache | **14.61 ms** P50 on 5.1, **11.73 ms** P50 on PS 7.6.11 |
-| first render in a process (JIT) | up to ~160 ms, once (1.1.0 run) |
-| startup to first prompt (5.1, OneDrive profile) | ~1.1 s (1.0.0 measurement) |
+| prompt render, warm, async (NOVA default theme) | **6.75 ms** P50 on 5.1, **3.42 ms** P50 on PS 7.6.11 (2.0.0 run) |
+| prompt render, all sensors blocking, cold cache | **26.42 ms** P50 on 5.1, **13.54 ms** P50 on PS 7.6.11 (2.0.0 run) |
+| first render in a process (JIT) | up to ~140–185 ms, once (2.0.0 run) |
+| startup to first prompt (5.1, OneDrive profile) | ~1.1 s (1.0.0 measurement, not re-measured) |
 | sensor binary | 279 KB, zero crates, 8 Rust unit tests |
-| PowerShell suite | 68/68 on 5.1 and on PS 7 |
+| PowerShell suite | 75/75 on 5.1 and on PS 7 |
 
-The 2.7× gap on 5.1 (3.5× on PS 7) between blocking and async rendering is the justification for
+The ~3.9× gap on 5.1 (4.0× on PS 7) between blocking and async rendering is the justification for
 the whole cache + worker design. What is *not* separately measured: `zeta-core git` versus `git status` in
 isolation. Both were verified to produce identical state on the same repository, and the
 sidecar avoids one process spawn, but no isolated microbenchmark was run - so no speed claim
@@ -156,7 +158,7 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 
 | oh-my-zsh | Zeta | Status |
 |---|---|---|
-| themes, `ZSH_THEME` | `Set-ZetaTheme`, 6 shipped, JSON | done |
+| themes, `ZSH_THEME` | `Set-ZetaTheme`, 7 shipped (default `nova`), JSON, gradient pills in PowerShell and Bash | done |
 | plugins `(git docker …)` | folder-per-plugin, lazy load | done |
 | `plugins=(…)` list | `Enable-ZetaPlugin` / config `plugins` | done |
 | alias packs | plugin `*.aliases.ps1` | done (git, docker, dotnet, python) |
@@ -191,8 +193,10 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 
 ```
 zeta/
-  install.ps1               one-command installer (module + profile + WT fragment)
-  build.ps1                 build Rust, stage bin/, package
+  install.ps1               one-command installer + one-line release bootstrap
+  package.ps1               zip + Gallery nupkg + staging tree + checksums
+  build.ps1                 build Rust, stage bin/, parse check
+  .github/workflows/        ci.yml (verify, rust, package) + release.yml (tag -> release)
   src/                      PowerShell module source (shipped verbatim)
     Zeta.psd1 Zeta.psm1
     Private/ Public/ Plugins/ Themes/ bin/
@@ -219,9 +223,16 @@ state in the default themes; command timing starts at 500 ms; `zeta theme next/p
 config get/set`, `zeta segments`, and Tab completion for `zeta`; Bash prompt parity extended to
 the Windows temp folder and clock-masked comparisons.
 
-**v0.2** — `zeta dash` (ratatui TUI: fuzzy dir/file jump, git branch switch, process killer);
-persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); theme hot-reload on
-file save; bash/zsh-compatible prompt export (so `PS1`-only tools behave).
+**v2.0 NOVA (shipped)** — default `nova` theme with gradient pills, gradient renderer, OSC 133
+semantic prompt marks, OSC 7 / OSC 9;9 cwd, OSC 9;4 progress reset/spinner, OSC 8 clickable
+directory, OSC 777 long-command notifications, Windows Terminal `autoMarkPrompts` /
+`showMarksOnScrollbar`, `zeta dash` (text + live watch + JSON + plain), `zeta nova`, `zeta banner`,
+`Install-ZetaProfile`, `package.ps1` (zip, nupkg, sha256, bootstrap installer) and a tag-driven
+GitHub release workflow. 75 PowerShell checks on 5.1 and 7.
+
+**Next** — a full-screen interactive TUI (fuzzy dir/file jump, git branch switch, process
+killer); persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); bash/zsh
+compatible prompt export; PowerShell Gallery publish once `PSGALLERY_API_KEY` exists.
 
 **v0.3** — plugin registry with signature verification + `zeta plugin add <git-url>` pinned to
 a commit; profile migration for p10k/oh-my-posh users; Windows Terminal settings merge (not
@@ -317,10 +328,12 @@ theme JSON into `~/.zeta/theme.bash` (palette, glyphs, per-segment style + ANSI 
 ## 10. The commands (what the user actually types)
 
 ```powershell
-# install (one line, current user, no admin)
-.\install.ps1                      # or: .\install.ps1 -Theme tokyo-night
+# install (current user, no admin)
+irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
+.\install.ps1 -Theme tokyo-night   # or from a checkout
 
 # daily
+zeta dash / zeta dash watch / zeta nova / zeta banner
 zeta theme list / zeta theme set nord
 zeta plugin list / zeta plugin add z
 zeta doctor
@@ -328,7 +341,8 @@ zeta bench
 ```
 
 `install.ps1` is idempotent: re-running upgrades in place and never duplicates profile lines.
-(No hosted one-liner yet - the `irm | iex` form needs a release URL, which is roadmap.)
+The hosted one-liner downloads the release bundle, verifies `Zeta.sha256`, extracts it to a
+temp folder and runs the inner installer.
 
 ---
 
@@ -349,7 +363,7 @@ These are the rules the implementation was actually held to, not aspirations:
 5. **No network, no remote code.** Prompt time makes zero network calls; plugins are local files;
    `Update-Zeta` only runs the installer from the checkout it already trusts, and refuses on a
    dirty tree.
-6. **Verification before claims.** 8 Rust tests + 68 PowerShell assertions on 5.1 and 7, and an
+6. **Verification before claims.** 8 Rust tests + 75 PowerShell assertions on 5.1 and 7, and an
    explicit "not verified" list for anything a non-interactive environment cannot honestly cover.
 7. **Atomic user state.** Config and frecency writes are temp-file-and-rename or append-only, so
    a killed process cannot corrupt them.

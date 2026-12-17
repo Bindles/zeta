@@ -229,8 +229,16 @@ function Get-ZetaSensorLangs {
         }
 
         if (-not ($found | Where-Object { $_.Name -eq 'dotnet' })) {
-            $proj = Get-ChildItem -LiteralPath $probe -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Extension -in @('.csproj', '.fsproj', '.sln') } | Select-Object -First 1
+            # Native filtered lookup, not Get-ChildItem: a parent folder such as %TEMP% can hold
+            # thousands of files and enumerating all of them cost 50-220 ms per synchronous render.
+            $proj = $null
+            foreach ($pattern in @('*.csproj', '*.fsproj', '*.sln')) {
+                try {
+                    $hits = [System.IO.Directory]::GetFiles($probe, $pattern)
+                    if ($hits -and $hits.Length -gt 0) { $proj = $hits[0]; break }
+                }
+                catch { }
+            }
             if ($proj) {
                 $version = ''
                 $globalJson = Join-Path $probe 'global.json'
@@ -284,10 +292,22 @@ function Get-ZetaSensorKube {
 
 function Get-ZetaSensorBattery {
     if (-not $script:ZetaIsWindows) { return $null }
+    # WinForms exposes GetSystemPowerStatus directly: microseconds per read after the one-time
+    # assembly load. The old CIM query cost 80-240 ms on every synchronous render.
     try {
-        $battery = Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop | Select-Object -First 1
-        if ($battery -and $null -ne $battery.EstimatedChargeRemaining) {
-            return @{ Percent = [int]$battery.EstimatedChargeRemaining; Charging = ($battery.BatteryStatus -eq 2) }
+        if (-not ('System.Windows.Forms.SystemInformation' -as [type])) {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        }
+        $status = [System.Windows.Forms.SystemInformation]::PowerStatus
+        if ($status) {
+            $flags = [System.Windows.Forms.BatteryChargeStatus]::NoSystemBattery -bor [System.Windows.Forms.BatteryChargeStatus]::Unknown
+            if (($status.BatteryChargeStatus -band $flags) -ne 0) { return $null }
+            $pct = [double]$status.BatteryLifePercent
+            if ($pct -ge 0 -and $pct -le 1) { $pct = $pct * 100 }
+            if ($pct -ge 0 -and $pct -le 100) {
+                $charging = (($status.BatteryChargeStatus -band [System.Windows.Forms.BatteryChargeStatus]::Charging) -ne 0)
+                return @{ Percent = [int][Math]::Round($pct); Charging = $charging }
+            }
         }
     }
     catch { }

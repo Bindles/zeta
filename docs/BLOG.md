@@ -14,6 +14,37 @@ Zeta does not replace PowerShell. Every cmdlet, module and .NET type stays. Zeta
 adds a prompt, a plugin loader, a directory jump, a terminal theme and a bridge to
 Git Bash.
 
+## Update: 2.0.0 NOVA
+
+Version 2.0.0 is the futuristic refresh. The old 1.1.0 code is saved as tag
+`v1.1.0` and branch `snapshot/v1.1.0`.
+
+- **`nova` theme (new default):** deep-space palette with a gradient directory pill
+  (ion cyan to violet to plasma magenta), git pill, duration, battery, date and clock.
+- **Gradient engine:** multi-stop text and background gradients in truecolor, with
+  256 and 16-colour quantisation. Git Bash compiles the same stops and renders the
+  same per-character gradient pill in truecolor.
+- **Terminal protocols:** OSC 133 A/B/C/D prompt marks, OSC 7 and OSC 9;9 working
+  directory, OSC 9;4 taskbar spinner/clear, OSC 8 clickable directory link, and
+  OSC 777 notification for commands longer than 10 seconds. The Windows Terminal
+  fragment also enables `autoMarkPrompts` and `showMarksOnScrollbar`.
+- **`zeta dash`:** an orbital command deck with host, shell, git, languages, sensor,
+  worker, plugins, feature flags and a latency sparkline. `zeta dash watch` refreshes
+  it live; `-Json` and `-Plain` are available for scripts.
+- **`zeta nova`:** one command to apply the theme, protocols, banner and terminal
+  profile. `Install-ZetaProfile` covers feed/Gallery installs.
+- **Packaging:** `package.ps1` builds `Zeta.zip`, `Zeta-<version>.zip`,
+  `Zeta.<version>.nupkg`, a staging tree and SHA256 checksums. A tag push runs the
+  release workflow. Anyone can install with one line:
+  `irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex`.
+
+The new default prompt was measured on 2026-12-17, width 100, truecolour, unicode,
+no repository in the folder: **3.42 ms** P50 on PowerShell 7.6.11 and **6.75 ms** on
+Windows PowerShell 5.1 (async, warm). Synchronous rendering is 13.54 ms and 26.42 ms.
+Two slow sensors were fixed on the way: battery now uses the WinForms power-status
+API, and language detection uses native filtered file lookups instead of scanning
+whole parent folders with `Get-ChildItem`.
+
 ## What the prompt shows
 
 ```
@@ -24,7 +55,8 @@ Git Bash.
 There are 20 segments: directory, git branch and status, language markers,
 Kubernetes and AWS context, virtualenv, last exit code, command duration and a
 clock. A theme is a JSON file that names the segments, their colours and their
-style. Six ship with it, and `zeta theme set nord` takes effect at once.
+style. Seven ship with it (`nova` is the default), and `zeta theme set nord` takes
+effect at once.
 
 ## The `+-` prompt was a fallback
 
@@ -130,32 +162,43 @@ the Bash prompt pick up the change without a restart.
 
 ## Testing
 
-`tests/Verify.ps1` runs 68 checks with no Pester: theme parsing, colour output,
+`tests/Verify.ps1` runs 75 checks with no Pester: theme parsing, colour output,
 glyph fallback (including the plain ASCII prompt and the single `~` at home),
 layout at narrow widths, git sensor parity between Rust and PowerShell, git
 state colour, the frecency index, plugin loading, completion bindings and `zeta`
-argument completion, the new `theme next/prev` and `config get/set` commands,
-the segment catalogue, the terminal fragment and the doctor. Both parity
-comparisons strip ANSI and mask the clock so a minute rollover cannot make them
-flake. It passes on Windows PowerShell 5.1 (68/68) and on PowerShell 7 (68/68).
+argument completion, the `theme next/prev` and `config get/set` commands, the
+segment catalogue, the terminal fragment and the doctor. The NOVA checks cover the
+gradient helpers and theme, the exact OSC protocol bytes, live-prompt integration
+and clickable directory, clean capture mode, the dashboard (text, JSON, banner),
+`zeta nova` persistence, new completion words and the prompt marks in the terminal
+fragment. A NOVA parity check compares the Bash and PowerShell prompts: visible
+text, gradient pill length and every non-gradient colour byte must match (one RGB
+channel can differ by 1 at a rounding boundary because .NET uses doubles and Bash
+uses exact rationals). Both parity comparisons strip ANSI and mask the clock so a
+minute rollover cannot make them flake. It passes on Windows PowerShell 5.1
+(75/75) and on PowerShell 7 (75/75).
 
 ## Install
 
 ```powershell
-git clone https://github.com/Bindles/zeta
-cd zeta
-.\install.ps1
+irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
 ```
 
-The installer copies the module to your user module folder, builds the Rust
-sensor when `cargo` is present, and adds a marked block to your PowerShell
+That downloads the latest GitHub release, verifies its SHA256 checksum and runs
+the installer. From a checkout, `git clone https://github.com/Bindles/zeta`, then
+`.\install.ps1`. Releases also attach `Zeta.zip`, `Zeta.2.0.0.nupkg` and
+`Zeta.sha256`. The installer copies the module to your user module folder, builds
+the Rust sensor when `cargo` is present, and adds a marked block to your PowerShell
 profile and your `~/.bashrc`. No admin rights.
 
 ## What is still missing
 
-- No PowerShell Gallery package yet. You clone, or you copy the folder.
-- The Bash half has fewer segments than the PowerShell half.
-- Startup is 661 ms on PowerShell 7 and about 1.1 s on 5.1. That is not good.
+- PowerShell Gallery publishing is wired into the release workflow, but needs a
+  `PSGALLERY_API_KEY` secret; until then use the one-line installer, zip or nupkg.
+- The Bash half has fewer segments than the PowerShell half (gradient pills are
+  supported).
+- Startup was 661 ms on PowerShell 7 and about 1.1 s on 5.1 in 1.0.0 and was not
+  re-measured in 2.0.0. That is still the honest weak point.
 - CI runs the suites on Windows, but no human has checked how the prompt feels in
   a live Windows Terminal tab yet; the prompt text and encoding switch are verified
   from a process launched with `WT_SESSION` set.

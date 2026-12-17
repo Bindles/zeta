@@ -51,6 +51,16 @@ function Initialize-Zeta {
         try { [void](Write-ZetaTerminalFragment) } catch { }
     }
 
+    if (-not $NoHooks -and $config.features.banner -and -not $script:ZetaBannerShown -and $env:ZETA_NO_BANNER -ne '1') {
+        try {
+            # Only real interactive terminal starts get the banner; captured/test hosts stay quiet.
+            if (-not [Console]::IsOutputRedirected -and ($env:WT_SESSION -or $env:TERM_PROGRAM -or $env:ZETA_BANNER -eq '1')) {
+                Show-ZetaNovaBanner
+            }
+        }
+        catch { }
+    }
+
     return [pscustomobject]@{
         Version   = $script:ZetaVersion
         Theme     = $config.theme

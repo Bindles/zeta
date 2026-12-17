@@ -115,8 +115,16 @@ function Export-ZetaBashTheme {
 
     # Reset must be a real escape even when no hex is involved.
     $resetLiteral = "`$'\e[0m'"
-    if ($bashMode -eq 'none') { $resetLiteral = "`$''" }
+    $boldLiteral = "`$'\e[1m'"
+    $dimLiteral = "`$'\e[2m'"
+    if ($bashMode -eq 'none') {
+        $resetLiteral = "`$''"
+        $boldLiteral = "`$''"
+        $dimLiteral = "`$''"
+    }
     $lines.Add(('ZETA_ANSI_RESET={0}' -f $resetLiteral))
+    $lines.Add(('ZETA_ANSI_BOLD={0}' -f $boldLiteral))
+    $lines.Add(('ZETA_ANSI_DIM={0}' -f $dimLiteral))
     $lines.Add(('ZETA_ANSI_TEXT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $text -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_MUTED={0}' -f (Get-ZetaBashAnsiLiteral -Hex $muted -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_ACCENT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $accent -Mode $bashMode)))
@@ -142,11 +150,31 @@ function Export-ZetaBashTheme {
         }
         $bgValue = $null
         if ($entry.ContainsKey('bg') -and $entry.bg) { $bgValue = Resolve-ZetaColor -Value ([string]$entry.bg) -Theme $theme }
+        $gradientHex = @()
+        if ($entry.ContainsKey('gradient') -and $entry.gradient) {
+            foreach ($stop in @($entry.gradient)) {
+                $resolvedStop = Resolve-ZetaColor -Value ([string]$stop) -Theme $theme
+                if ($resolvedStop) { $gradientHex += $resolvedStop }
+            }
+        }
+        if (-not $bgValue -and $gradientHex.Count -ge 1) { $bgValue = $gradientHex[0] }
+        $gradientSpec = @()
+        foreach ($stopHex in $gradientHex) {
+            $rgb = ConvertFrom-ZetaHex $stopHex
+            if ($rgb) { $gradientSpec += ('{0},{1},{2}' -f $rgb[0], $rgb[1], $rgb[2]) }
+        }
 
         $lines.Add(('ZETA_SEG_{0}_STYLE={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted $style)))
         $lines.Add(('ZETA_SEG_{0}_FG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $fgValue -Mode $bashMode)))
         $lines.Add(('ZETA_SEG_{0}_FG_SET={1}' -f $id, $(if ($fgPinned) { '1' } else { '0' })))
         $lines.Add(('ZETA_SEG_{0}_BG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $bgValue -Background -Mode $bashMode)))
+        $lines.Add(('ZETA_SEG_{0}_GRADIENT={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted ($gradientSpec -join ';'))))
+        $boldValue = '0'
+        if ($entry.ContainsKey('bold') -and $entry.bold) { $boldValue = '1' }
+        $dimValue = '0'
+        if ($entry.ContainsKey('dim') -and $entry.dim) { $dimValue = '1' }
+        $lines.Add(('ZETA_SEG_{0}_BOLD={1}' -f $id, $boldValue))
+        $lines.Add(('ZETA_SEG_{0}_DIM={1}' -f $id, $dimValue))
     }
 
     $content = ($lines -join "`n") + "`n"

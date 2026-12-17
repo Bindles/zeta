@@ -1,31 +1,45 @@
 # Zeta
 
 [![CI](https://github.com/Bindles/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bindles/zeta/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Bindles/zeta?label=release)](https://github.com/Bindles/zeta/releases/latest)
 
-**The oh-my-zsh of PowerShell.** A themeable, plugin-driven prompt and shell framework that
-makes Windows PowerShell and PowerShell 7 look like a modern terminal — without replacing a
-single PowerShell semantic. Every cmdlet, module, and .NET type still works exactly as before.
+**The futuristic shell layer for PowerShell — v2.0.0 "NOVA".**
 
-```
-╭─ ▸ ~/dev/zeta  ◆ feat/terminal ↑1 +2 ~1 ?3                              ◴ 1.24s 14:03
-╰─❯
+Zeta is a themeable, plugin-driven prompt and shell framework for Windows PowerShell 5.1 and
+PowerShell 7. It keeps every PowerShell semantic intact — every cmdlet, module, and .NET type
+still works — and adds a deep-space prompt, terminal protocols, a live command deck, plugins,
+a Rust sensor, Git Bash handoff, and a colour studio on top.
+
+```text
+╭─ ▸ ~/dev/zeta  ◆ feat/nova ↑1 +2 ~1 ?3                          14:03
+╰─❯ zeta dash
 ```
 
 ![Zeta prompt — zeta and tokyo-night](docs/preview.png)
 
-<sub>Preview rendered from Zeta's real segment model by a small PIL script (not a terminal
-screenshot): same cells, palette and layout maths the prompt uses.</sub>
+<sub>The preview image shows the classic two-line layout. NOVA renders the directory pill with a
+truecolour gradient; run `zeta dash` or launch a fresh shell to see it in your terminal.</sub>
 
 ---
 
 ## Install
 
-```powershell
-# from this folder
-.\install.ps1
+**One line — any Windows machine, no admin, no clone:**
 
-# or pick a theme while installing
-.\install.ps1 -Theme tokyo-night
+```powershell
+irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
+```
+
+The bootstrap script downloads the latest release bundle, checks its SHA256 against
+`Zeta.sha256`, extracts it to a temp folder, and runs the installer.
+
+**From a checkout:**
+
+```powershell
+git clone https://github.com/Bindles/zeta
+cd zeta
+.\install.ps1
+.\install.ps1 -Theme tokyo-night    # or choose a theme during install
 ```
 
 Then restart the shell, or load it now:
@@ -34,18 +48,61 @@ Then restart the shell, or load it now:
 . $PROFILE
 ```
 
-The installer is idempotent: it copies the module to your user module path, builds the Rust
-sensor if `cargo` is available, adds a marker block to your PowerShell profile, and does the
-same for `~/.bashrc` so Git Bash gets the themed prompt too. No admin rights, no system-wide
-changes. Opt out of either with `-NoProfile` / `-NoBashProfile`.
+Every release also ships **`Zeta.zip`**, **`Zeta-<version>.zip`**, **`Zeta.<version>.nupkg`**
+(for PowerShell Gallery / PSResourceGet feeds), **`Zeta.sha256`** and **`install.ps1`** on the
+[GitHub Releases page](https://github.com/Bindles/zeta/releases). No PSGallery key? Use the
+one-line installer or the zip.
+
+The installer is idempotent: it copies the module to your user module path for both PowerShell
+editions, builds the Rust sensor when `cargo` is available, adds a marker block to your
+PowerShell profile, and hooks `~/.bashrc` so Git Bash gets the themed prompt too. No admin
+rights, no system-wide changes. Opt out with `-NoProfile` / `-NoBashProfile` / `-SkipBuild`.
+
+Installed from a feed or a `.nupkg` instead? Run:
+
+```powershell
+Import-Module Zeta
+Install-ZetaProfile      # marker block in $PROFILE.CurrentUserAllHosts
+Initialize-Zeta
+```
 
 **Requirements:** PowerShell 5.1+ (7.x recommended). Optional: `cargo` for the native sensor
 (everything works without it), a Nerd Font for powerline glyphs (falls back automatically).
 
+## What NOVA adds in 2.0
+
+| Feature | What it does |
+|---|---|
+| **`nova` theme (new default)** | Deep-space palette, gradient directory pill (ion cyan → violet → plasma magenta), git pill, `duration`, `battery`, `date` and `clock`. 7 themes total. |
+| **Gradient renderer** | Multi-stop foreground gradients and per-character background gradients in truecolor, with 256/16-colour quantisation. |
+| **Shell integration** | OSC 133 `A`/`B`/`C`/`D` semantic prompt marks, OSC 7 + OSC 9;9 cwd reporting, OSC 9;4 tab/taskbar progress (spinner while a command runs, clear on the next prompt), OSC 8 clickable directory link, and OSC 777 desktop notification for commands longer than 10 s. |
+| **CTA-2048 prompt marks** | The Windows Terminal fragment now sets `autoMarkPrompts` and `showMarksOnScrollbar`, so shell integration marks show in the scrollbar. |
+| **`zeta dash`** | Orbital command deck: host, shell, git, languages, sensor, worker, plugins, feature flags, and a live latency sparkline. `zeta dash watch` refreshes it in place; `-Json` and `-Plain` for scripts. |
+| **`zeta nova`** | One command to switch to the NOVA theme, enable shell integration, notifications, hyperlinks and the banner, and install the Windows Terminal profile. |
+| **NOVA banner** | Compact gradient startup banner in interactive Windows Terminal sessions. Disable with `features.banner = false` or `ZETA_NO_BANNER=1`. |
+| **Packaging + releases** | `package.ps1` builds the zip, Gallery `.nupkg`, staging tree, checksums and bootstrap installer. Tagging `v*` runs the release workflow. |
+
+All terminal sequences are optional: a terminal that does not understand a sequence ignores it,
+and every feature can be turned off in `config.json` or with `ZETA_SHELL_INTEGRATION=0`.
+Gradient pills render in PowerShell; Git Bash uses the same layout and palette with the first
+gradient pills render per character in both PowerShell and Git Bash (truecolor).
+
+### Old version snapshot
+
+The complete 1.1.0 version is saved as annotated tag **`v1.1.0`** and branch
+**`snapshot/v1.1.0`** (commit `a29358d`), and `git clone --branch v1.1.0` still installs the old
+prompt polish release. A copy of the local 1.1.0 config, compiled bash theme and prompt is kept
+in `%LOCALAPPDATA%\Zeta\snapshots\v1.1.0\`.
+
 ## Daily use
 
 ```powershell
-zeta theme list                  # 6 shipped themes
+zeta dash                        # orbital command deck (HUD)
+zeta dash watch                  # live refreshing dashboard
+zeta dash json                   # machine-readable telemetry
+zeta nova                        # apply the flagship NOVA mode and profile
+zeta banner                      # print the NOVA banner
+zeta theme list                  # 7 shipped themes
 zeta theme set tokyo-night       # persists to config.json
 zeta theme next                  # next theme (zeta theme prev goes back)
 zeta config get prompt.duration  # read one setting
@@ -63,14 +120,24 @@ zeta update                      # git pull + reinstall (refuses on a dirty tree
 
 | | |
 |---|---|
-| **6 themes** | `zeta`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `synthwave` |
-| **20 segments** | dir, git, langs, duration, clock, exit status, kube, aws, docker, venv, battery, jobs, elevated, history, host… |
+| **7 themes** | `nova` (default), `zeta`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `synthwave` |
+| **20 segments** | dir, git, langs, duration, clock, exit status, kube, aws, docker, venv, battery, jobs, elevated, history, host, date… |
 | **10 plugins** | core (`take`, `up`, `extract`), git, z, history, docker, dotnet, python, clip, dirhistory, fetch |
 | **`z` jump** | frecency index: `z part-of-path`, `z -l`, `z -` — **same index in PowerShell and bash** |
-| **Windows Terminal** | a real profile fragment with a matching colour scheme, not just a prompt |
-| **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install; the ASCII tier is plain text (`folder  git` + `>`) with no `+-` box art |
-| **Polished defaults** | Windows Terminal switches to UTF-8 automatically (5.1 keeps `╭─ ❯`); home shows a single `~`; git colour follows state (green clean, amber dirty, red conflict); timing starts at 500 ms |
-| **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins and shells |
+| **Windows Terminal** | a real profile fragment with a matching colour scheme, prompt marks and scrollbar marks |
+| **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install; the ASCII tier is plain text with no `+-` box art |
+| **Polished defaults** | Windows Terminal switches to UTF-8 automatically (5.1 keeps `╭─ ❯`); home shows a single `~`; git colour follows state; timing starts at 500 ms |
+| **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins, shells and new NOVA actions |
+
+### Terminal protocols
+
+| Protocol | Sequence | Used for |
+|---|---|---|
+| Semantic prompt | `OSC 133;A` / `B` / `C` / `D;<exit>` | Prompt start, command start, output start, exit status |
+| Working directory | `OSC 7` + `OSC 9;9` | New tabs/splits open in the current folder |
+| Taskbar progress | `OSC 9;4;3` / `OSC 9;4;0` | Indeterminate spinner while a command runs, cleared on the next prompt |
+| Hyperlink | `OSC 8` | Ctrl+click the directory pill to open the folder |
+| Notification | `OSC 777;notify` | Desktop notification when a command runs longer than `prompt.notifyThresholdMs` (default 10000) |
 
 ### Completion style
 
@@ -121,9 +188,12 @@ so use a tab when you need two independent sessions.
 
 Bash is not a second-class guest. `zeta shell bash` hands bash a generated theme file, so the
 bash prompt renders the **same theme**: same pill, same colours, same glyphs, same truncation.
-The context segment matches too: an elevated shell shows the lock and user, and SSH shows the
-arrow and user@host. Regression tests assert the two prompts match after stripping ANSI, both
-under home and outside it, and in the Windows temp folder.
+Gradient pills are compiled into `theme.bash` and rendered per character in truecolor too;
+regression tests assert the visible prompt, the gradient pill length and every non-gradient
+colour byte match. The context segment matches too: an
+elevated shell shows the lock and user, and SSH shows the arrow and user@host. Regression tests
+assert the two prompts match after stripping ANSI, both under home and outside it, and in the
+Windows temp folder.
 
 | | PowerShell | Git Bash |
 |---|---|---|
@@ -181,8 +251,8 @@ cwd token. This checks each one and names the broken link instead of leaving you
 
 ### Themes
 
-`zeta` (house theme, indigo/cyan) · `tokyo-night` · `catppuccin-mocha` · `nord` ·
-`gruvbox-dark` · `synthwave`
+`nova` (default, deep-space HUD) · `zeta` (house theme, indigo/cyan) · `tokyo-night` ·
+`catppuccin-mocha` · `nord` · `gruvbox-dark` · `synthwave`
 
 Theme JSON controls the palette and the layout independently, so re-colouring never means
 editing layout, and layout changes never mean touching colours.
@@ -191,7 +261,7 @@ editing layout, and layout changes never mean touching colours.
 {
   "palette": { "bg": "#1a1b26", "accent": "#7aa2f7", "ok": "#9ece6a", "err": "#f7768e" },
   "prompt": {
-    "left":  [ { "segment": "dir", "style": "pill", "bg": "accent", "fg": "bg", "bold": true },
+    "left":  [ { "segment": "dir", "style": "pill", "gradient": ["cyan", "info", "magenta"], "fg": "bg", "bold": true },
                { "segment": "git", "style": "plain", "fg": "ok" } ],
     "right": [ { "segment": "duration" }, { "segment": "clock" } ]
   }
@@ -214,14 +284,16 @@ Plugins/z/
 ## Configuration
 
 `%LOCALAPPDATA%\Zeta\config.json` (created on demand; defaults are merged in, so you only write
-what you change). Environment overrides always win: `ZETA_THEME`, `ZETA_GLYPHS`,
-`ZETA_COLOR`, `ZETA_WIDTH`, `ZETA_NO_ASYNC`, `ZETA_NO_CORE`, `ZETA_ROOT`.
+what you change). Environment overrides always win: `ZETA_THEME`, `ZETA_GLYPHS`, `ZETA_COLOR`,
+`ZETA_WIDTH`, `ZETA_NO_ASYNC`, `ZETA_NO_CORE`, `ZETA_NO_BANNER`, `ZETA_SHELL_INTEGRATION`,
+`ZETA_ROOT`.
 
 ```jsonc
 {
-  "theme": "tokyo-night",
+  "theme": "nova",
   "plugins": ["core", "git", "z", "history"],
-  "prompt": { "duration": true, "rightAlign": true, "transient": false },
+  "prompt": { "duration": true, "rightAlign": true, "transient": false, "notifyThresholdMs": 10000 },
+  "features": { "shellIntegration": true, "notifications": true, "hyperlinks": true, "banner": true },
   "cache":  { "git": 2000, "langs": 60000 }
 }
 ```
@@ -234,10 +306,11 @@ profile -> Import-Module Zeta -> Initialize-Zeta
         prompt()  ->  render (PowerShell)  <-  TTL cache  <-  background runspace
                                     |                            |
                                     +-->  zeta-core.exe (Rust): git state, frecency index
+                                    +-->  OSC protocols + clickable dir + progress/notify
 ```
 
-- **PowerShell owns composition.** Themes, layout, ANSI, plugins, all user-facing cmdlets. This
-  is the part you are meant to hack on.
+- **PowerShell owns composition.** Themes, layout, gradients, ANSI, OSC protocols, plugins, all
+  user-facing cmdlets. This is the part you are meant to hack on.
 - **Rust owns sensors.** One static binary, **zero crate dependencies**, 279 KB. It reports git
   state and maintains the frecency index. If it is missing, every sensor has a pure-PowerShell
   fallback — the shell degrades, it never breaks.
@@ -246,15 +319,20 @@ profile -> Import-Module Zeta -> Initialize-Zeta
 - **Three glyph tiers and three colour depths**, auto-detected, so a fresh Windows install with
   no Nerd Font and no truecolor still looks deliberate. In Windows Terminal, Zeta sets the
   console output to UTF-8 on start, so Windows PowerShell 5.1 gets the Unicode tier too.
+- **Fast sensors.** Battery uses the WinForms power-status API (microseconds after first load),
+  and project-language detection uses native filtered file lookups — no more scanning thousands
+  of files in `%TEMP%` on a synchronous render.
 
 Full design rationale, alternatives considered, and the roadmap: [`docs/PLAN.md`](docs/PLAN.md).
 Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
+Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Develop
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 68 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 75 checks, no Pester needed, runs on 5.1 and 7
+.\package.ps1            # zip + nupkg + staging tree + checksums + bootstrap installer
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
 
@@ -262,11 +340,13 @@ Module layout:
 
 ```
 src/Zeta.psd1, Zeta.psm1
-src/Private/   Compat Config Theme Render Cache Sensors Segments Prompt Plugins Terminal
-src/Public/    Initialize-Zeta, theme/plugin/diagnostics/lifecycle commands, zeta dispatcher
+src/Private/   Compat Config Theme ShellIntegration Render Cache Sensors Segments Bash Studio Nova Prompt Plugins Terminal
+src/Public/    Initialize-Zeta, Nova commands, theme/plugin/diagnostics/lifecycle commands, zeta dispatcher
 src/Plugins/   10 plugins
-src/Themes/    6 JSON themes
+src/Themes/    7 JSON themes + nova-logo.txt
+src/Shell/     bash runtime
 crates/zeta-core/  Rust sensor (std only)
+package.ps1, install.ps1, .github/workflows/ci.yml, release.yml
 ```
 
 ## Uninstall
@@ -282,11 +362,13 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 
 | File | What is in it |
 |---|---|
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.0.0 NOVA and earlier |
 | [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 68 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 75 checks, no Pester needed |
+| [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
 ## License

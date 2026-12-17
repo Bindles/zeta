@@ -1,0 +1,45 @@
+{
+  "name": "nova",
+  "meta": {
+    "variant": "dark",
+    "blurb": "Deep-space HUD with gradient pills, ion-cyan and plasma-violet. The flagship NOVA theme.",
+    "author": "Zeta"
+  },
+  "palette": {
+    "bg": "#05060f",
+    "surface": "#0a0f24",
+    "surface2": "#131b3d",
+    "text": "#e8f0ff",
+    "muted": "#7c8bb8",
+    "accent": "#00e5ff",
+    "ok": "#38ff9c",
+    "warn": "#ffd23f",
+    "err": "#ff3b6b",
+    "info": "#8b5cf6",
+    "magenta": "#ff2bd6",
+    "cyan": "#00e5ff"
+  },
+  "glyphs": {},
+  "prompt": {
+    "left": [
+      { "segment": "context", "style": "plain", "fg": "muted" },
+      { "segment": "dir", "style": "pill", "bg": "info", "gradient": ["cyan", "info", "magenta"], "fg": "bg", "bold": true },
+      { "segment": "git", "style": "pill", "bg": "surface2", "fg": "ok", "bold": true },
+      { "segment": "langs", "style": "plain", "fg": "info" },
+      { "segment": "kube", "style": "plain", "fg": "info" },
+      { "segment": "aws", "style": "plain", "fg": "warn" },
+      { "segment": "venv", "style": "plain", "fg": "ok" },
+      { "segment": "status", "style": "pill", "bg": "err", "fg": "text", "bold": true }
+    ],
+    "right": [
+      { "segment": "duration", "style": "plain", "fg": "warn" },
+      { "segment": "battery", "style": "plain", "fg": "muted" },
+      { "segment": "date", "style": "plain", "fg": "muted" },
+      { "segment": "clock", "style": "plain", "fg": "accent", "bold": true }
+    ]
+  },
+  "terminal": {
+    "name": "Zeta Nova",
+    "opacity": 94
+  }
+}

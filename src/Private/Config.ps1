@@ -1,7 +1,7 @@
 # Configuration model. Precedence: built-in defaults < user json < environment overrides.
 
 $script:ZetaDefaults = @{
-    theme   = 'zeta'
+    theme   = 'nova'
     glyphs  = 'auto'          # auto | nerd | unicode | ascii
     color   = 'auto'          # auto | truecolor | 256 | 16 | none
     async   = $true
@@ -13,6 +13,7 @@ $script:ZetaDefaults = @{
         width      = 0        # 0 = auto-detect
         title      = $true    # set the terminal tab title
         spacer     = $true
+        notifyThresholdMs = 10000   # notify after a command runs at least this long
     }
     cache   = @{
         git   = 2000
@@ -27,6 +28,10 @@ $script:ZetaDefaults = @{
         historySearch     = $true
         completion        = 'tab'   # tab | menu | predictive
         autoUpdateCheck   = $false
+        shellIntegration  = $true   # OSC 133 marks, OSC 7/9;9 cwd, OSC 9;4 progress
+        notifications     = $true   # OSC 777 notification after long commands
+        hyperlinks        = $true   # OSC 8 clickable directory
+        banner            = $true   # compact NOVA banner on shell start
     }
     terminal = @{
         fragment  = $true

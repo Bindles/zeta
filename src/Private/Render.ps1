@@ -1,11 +1,13 @@
 # Renderer: segment models -> ANSI text. Measurement happens on the model, never on coloured text.
 
-$script:ZetaAnsiRegex = [regex]'\x1b\[[0-9;]*[A-Za-z]'
+$script:ZetaAnsiRegex = [regex]'\x1b\[[0-9;?]*[A-Za-z]'
+$script:ZetaOscRegex = [regex]'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)'
 
 function Get-ZetaVisibleLength {
     param([AllowNull()][string]$Text)
     if (-not $Text) { return 0 }
-    $stripped = $script:ZetaAnsiRegex.Replace($Text, '')
+    $stripped = $script:ZetaOscRegex.Replace($Text, '')
+    $stripped = $script:ZetaAnsiRegex.Replace($stripped, '')
     $length = 0
     foreach ($ch in $stripped.ToCharArray()) {
         # Wide glyphs (CJK / nerd font icons) occupy two cells. Good enough for prompt layout.
@@ -24,20 +26,24 @@ function New-ZetaCell {
         [string]$Bg,
         [string]$Style = 'plain',
         [switch]$Bold,
-        [switch]$Dim
+        [switch]$Dim,
+        [string[]]$Gradient = @(),
+        [string]$Href = ''
     )
 
     if ($Icon -and $Text) { $Text = "$Icon $Text" }
     elseif ($Icon -and -not $Text) { $Text = $Icon }
 
     return [pscustomobject]@{
-        Id    = $Id
-        Text  = $Text
-        Fg    = $Fg
-        Bg    = $Bg
-        Style = $Style
-        Bold  = [bool]$Bold
-        Dim   = [bool]$Dim
+        Id       = $Id
+        Text     = $Text
+        Fg       = $Fg
+        Bg       = $Bg
+        Style    = $Style
+        Bold     = [bool]$Bold
+        Dim      = [bool]$Dim
+        Gradient = @($Gradient)
+        Href     = $Href
     }
 }
 
@@ -91,30 +97,48 @@ function Format-ZetaCells {
     $reset = $esc + '[0m'
     $defaultFg = Get-ZetaToneColor -Theme $Theme -Tone 'text'
 
+    $bell = [string][char]7
     foreach ($item in $layout) {
         $cell = $item.Cell
         if ($item.Gap) { [void]$sb.Append(' ') }
 
+        $openLink = ''
+        $closeLink = ''
+        if ($cell.Href) {
+            $openLink = $esc + ']8;;' + $cell.Href + $bell
+            $closeLink = $esc + ']8;;' + $bell
+        }
+
         if ($item.Block) {
             $fg = $cell.Fg
             if (-not $fg) { $fg = Get-ZetaToneColor -Theme $Theme -Tone 'bg' }
-            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $cell.Bg -Background -Mode $Mode))
-            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $fg -Mode $Mode))
-            if ($cell.Bold) { [void]$sb.Append($esc + '[1m') }
-            [void]$sb.Append(' ')
-            [void]$sb.Append($cell.Text)
-            [void]$sb.Append(' ')
-            [void]$sb.Append($reset)
+            [void]$sb.Append($openLink)
+            if ($cell.Gradient -and $cell.Gradient.Count -ge 2) {
+                [void]$sb.Append((ConvertTo-ZetaGradientBackground -Text (' ' + $cell.Text + ' ') -Colors $cell.Gradient -Mode $Mode -Foreground $fg -Bold:$cell.Bold))
+                [void]$sb.Append($reset)
+            }
+            else {
+                [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $cell.Bg -Background -Mode $Mode))
+                [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $fg -Mode $Mode))
+                if ($cell.Bold) { [void]$sb.Append($esc + '[1m') }
+                [void]$sb.Append(' ')
+                [void]$sb.Append($cell.Text)
+                [void]$sb.Append(' ')
+                [void]$sb.Append($reset)
+            }
+            [void]$sb.Append($closeLink)
             continue
         }
 
         $fg = $cell.Fg
         if (-not $fg) { $fg = $defaultFg }
+        [void]$sb.Append($openLink)
         [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $fg -Mode $Mode))
         if ($cell.Bold) { [void]$sb.Append($esc + '[1m') }
         if ($cell.Dim) { [void]$sb.Append($esc + '[2m') }
         [void]$sb.Append($cell.Text)
         [void]$sb.Append($reset)
+        [void]$sb.Append($closeLink)
     }
 
     return $sb.ToString()

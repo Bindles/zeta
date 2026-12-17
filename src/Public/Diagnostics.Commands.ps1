@@ -128,6 +128,16 @@ function Invoke-ZetaDoctor {
     if ($fragmentRoot -and (Test-Path -LiteralPath $fragmentRoot)) { & $add 'WT fragment' 'ok' $fragmentRoot '' }
     else { & $add 'WT fragment' 'warn' 'not installed' 'Install-ZetaTerminalProfile' }
 
+    # --- modern terminal protocols --------------------------------------------
+    if ($config.features.shellIntegration) {
+        if (Test-ZetaShellIntegration -Config $config) { & $add 'Shell integration' 'ok' 'OSC 133 marks, OSC 7/9;9 cwd and OSC 9;4 progress active' '' }
+        else { & $add 'Shell integration' 'warn' 'enabled, but this terminal was not detected' 'Run in Windows Terminal (WT_SESSION), or set ZETA_SHELL_INTEGRATION=1' }
+    }
+    else { & $add 'Shell integration' 'warn' 'disabled' 'zeta config set features.shellIntegration true' }
+    if ($config.features.notifications) { & $add 'Notifications' 'ok' ('OSC 777 after commands >= {0} ms' -f $config.prompt.notifyThresholdMs) '' }
+    if ($config.features.hyperlinks) { & $add 'Hyperlinks' 'ok' 'OSC 8 clickable directory in live prompts' '' }
+    if ($config.features.banner) { & $add 'Banner' 'ok' 'NOVA banner on interactive shell start' '' }
+
     # --- performance ----------------------------------------------------------
     # One throwaway render first: the very first call pays JIT and would poison the average.
     try { [void](Write-ZetaPrompt -Capture) } catch { }

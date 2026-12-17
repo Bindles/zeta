@@ -67,6 +67,8 @@ function Write-ZetaTerminalFragment {
         historySize       = 20000
         snapOnInput       = $false
         antialiasingMode  = 'grayscale'
+        autoMarkPrompts   = $true
+        showMarksOnScrollbar = $true
     }
     if ($FontFace) {
         $profile.font = @{ face = $FontFace; size = 11 }

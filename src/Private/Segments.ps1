@@ -187,10 +187,24 @@ function Get-ZetaSegmentCell {
     $bg = $null
     if ($Entry.ContainsKey('bg') -and $Entry.bg) { $bg = Resolve-ZetaColor -Value ([string]$Entry.bg) -Theme $Theme }
 
+    $gradient = @()
+    if ($Entry.ContainsKey('gradient') -and $Entry.gradient) {
+        foreach ($stop in @($Entry.gradient)) {
+            $resolvedStop = Resolve-ZetaColor -Value ([string]$stop) -Theme $Theme
+            if ($resolvedStop) { $gradient += $resolvedStop }
+        }
+    }
+    if (-not $bg -and $gradient.Count -ge 1) { $bg = $gradient[0] }
+
+    $href = ''
+    if ($Id -eq 'dir' -and $State -and $State.ContainsKey('Hyperlinks') -and $State.Hyperlinks -and $State.Path) {
+        $href = ConvertTo-ZetaFileUri -Path ([string]$State.Path)
+    }
+
     $style = 'plain'
     if ($Entry.ContainsKey('style') -and $Entry.style) { $style = [string]$Entry.style }
 
-    return (New-ZetaCell -Id $Id -Text $text -Icon $icon -Fg $fg -Bg $bg -Style $style -Bold:($Entry.ContainsKey('bold') -and $Entry.bold) -Dim:($Entry.ContainsKey('dim') -and $Entry.dim))
+    return (New-ZetaCell -Id $Id -Text $text -Icon $icon -Fg $fg -Bg $bg -Style $style -Bold:($Entry.ContainsKey('bold') -and $Entry.bold) -Dim:($Entry.ContainsKey('dim') -and $Entry.dim) -Gradient $gradient -Href $href)
 }
 
 function Get-ZetaSegmentCatalog {

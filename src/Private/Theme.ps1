@@ -261,3 +261,125 @@ function Get-ZetaToneColor {
     if ($color) { return $color }
     return (Resolve-ZetaColor -Value 'text' -Theme $Theme)
 }
+
+function Get-ZetaGradientColor {
+    <#
+    .SYNOPSIS
+        Interpolate a multi-stop #rrggbb gradient at a fraction from 0 to 1.
+    #>
+    param(
+        [Parameter(Mandatory)][string[]]$Colors,
+        [double]$Fraction = 0
+    )
+
+    $parsed = @()
+    foreach ($color in $Colors) { $parsed += , (ConvertFrom-ZetaHex $color) }
+    $stops = @($parsed | Where-Object { $null -ne $_ })
+    if ($stops.Count -eq 0) { return '#ffffff' }
+    if ($stops.Count -eq 1) { return $Colors[0].ToLowerInvariant() }
+    if ($Fraction -lt 0) { $Fraction = 0 }
+    if ($Fraction -gt 1) { $Fraction = 1 }
+    $segments = $stops.Count - 1
+    $scaled = $Fraction * $segments
+    $index = [Math]::Min($segments - 1, [int][Math]::Floor($scaled))
+    $local = $scaled - $index
+    $a = $stops[$index]
+    $b = $stops[$index + 1]
+    $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
+    $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
+    $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+    return ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl)
+}
+
+function ConvertTo-ZetaGradientText {
+    <#
+    .SYNOPSIS
+        Colour text with a left-to-right foreground gradient. Returns plain text in none mode.
+    #>
+    param(
+        [AllowNull()][string]$Text,
+        [string[]]$Colors = @(),
+        [string]$Mode = 'truecolor'
+    )
+
+        if (-not $Text) { return '' }
+    if ($Mode -eq 'none' -or -not $Colors -or $Colors.Count -eq 0) { return $Text }
+    # Parse stops once: calling Get-ZetaGradientColor per character spent 80-220 ms per render.
+    $stops = @()
+    foreach ($color in $Colors) { $rgb = ConvertFrom-ZetaHex $color; if ($rgb) { $stops += , $rgb } }
+    if ($stops.Count -eq 0) { return $Text }
+    $esc = $script:ZetaEsc
+    $sb = New-Object System.Text.StringBuilder
+    $length = $Text.Length
+    $segments = [Math]::Max(1, $stops.Count - 1)
+    $denominator = [Math]::Max(1, $length - 1)
+    for ($i = 0; $i -lt $length; $i++) {
+        $ch = $Text[$i]
+        if ([char]::IsWhiteSpace($ch)) { [void]$sb.Append($ch); continue }
+        $scaled = ($i / $denominator) * $segments
+        $idx = [int][Math]::Floor($scaled)
+        if ($idx -ge $segments) { $idx = $segments - 1 }
+        $local = $scaled - $idx
+        $a = $stops[$idx]; $b = $stops[$idx + 1]
+        $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
+        $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
+        $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+        if ($Mode -eq 'truecolor') {
+            [void]$sb.Append(("{0}[38;2;{1};{2};{3}m" -f $esc, $r, $g, $bl))
+        }
+        else {
+            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl) -Mode $Mode))
+        }
+        [void]$sb.Append($ch)
+    }
+    [void]$sb.Append($esc + '[0m')
+    return $sb.ToString()
+}
+
+function ConvertTo-ZetaGradientBackground {
+    <#
+    .SYNOPSIS
+        Render a block cell with a background gradient across its padded text.
+        Foreground colour and bold are applied once; callers append the trailing reset.
+    #>
+    param(
+        [AllowNull()][string]$Text,
+        [string[]]$Colors = @(),
+        [string]$Mode = 'truecolor',
+        [string]$Foreground = '#ffffff',
+        [switch]$Bold
+    )
+
+    if (-not $Text) { return '' }
+    if ($Mode -eq 'none' -or -not $Colors -or $Colors.Count -lt 2) {
+        return (ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode) + $(if ($Bold) { $script:ZetaEsc + '[1m' } else { '' }) + $Text
+    }
+    $stops = @()
+    foreach ($color in $Colors) { $rgb = ConvertFrom-ZetaHex $color; if ($rgb) { $stops += , $rgb } }
+    if ($stops.Count -lt 2) { return (ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode) + $Text }
+    $esc = $script:ZetaEsc
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode))
+    if ($Bold) { [void]$sb.Append($esc + '[1m') }
+    $length = $Text.Length
+    $segments = $stops.Count - 1
+    $denominator = [Math]::Max(1, $length - 1)
+    for ($i = 0; $i -lt $length; $i++) {
+        $scaled = ($i / $denominator) * $segments
+        $idx = [int][Math]::Floor($scaled)
+        if ($idx -ge $segments) { $idx = $segments - 1 }
+        $local = $scaled - $idx
+        $a = $stops[$idx]; $b = $stops[$idx + 1]
+        $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
+        $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
+        $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+        if ($Mode -eq 'truecolor') {
+            [void]$sb.Append(("{0}[48;2;{1};{2};{3}m" -f $esc, $r, $g, $bl))
+        }
+        else {
+            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl) -Background -Mode $Mode))
+        }
+        [void]$sb.Append($Text[$i])
+    }
+    return $sb.ToString()
+}

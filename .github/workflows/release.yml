@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Package and release
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Verify on PowerShell 7
+        shell: pwsh
+        run: ./tests/Verify.ps1
+
+      - name: Verify on Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/Verify.ps1
+
+      - name: Build release packages
+        shell: pwsh
+        run: ./package.ps1 -SkipTests
+
+      - name: Resolve version
+        id: v
+        shell: pwsh
+        run: |
+          $version = [string](Import-PowerShellDataFile ./src/Zeta.psd1).ModuleVersion
+          $tag = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) {
+              throw "Tag $env:GITHUB_REF_NAME does not match manifest version $version (expected $tag)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "zip=dist/Zeta-$version.zip" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ steps.v.outputs.version }}"
+          $tag = "${{ steps.v.outputs.tag }}"
+          $files = @(
+              "dist/Zeta-$version.zip",
+              "dist/Zeta.zip",
+              "dist/Zeta.sha256",
+              "dist/install.ps1"
+          )
+          if (Test-Path "dist/Zeta.$version.nupkg") { $files += "dist/Zeta.$version.nupkg" }
+          $existing = gh release view $tag --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0 -and $existing) {
+              gh release upload $tag @files --clobber
+          }
+          else {
+              gh release create $tag @files --title "Zeta $version // NOVA" --generate-notes --target $env:GITHUB_SHA
+          }
+          gh release view $tag --json url,assets --jq '.url'
+
+      - name: Publish to PowerShell Gallery
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          if (-not $env:PSGALLERY_API_KEY) {
+              Write-Host 'PSGALLERY_API_KEY secret is not set - skipping PowerShell Gallery publish.'
+              return
+          }
+          if (-not (Get-Command Publish-PSResource -ErrorAction SilentlyContinue)) {
+              Install-Module Microsoft.PowerShell.PSResourceGet -Force -Scope CurrentUser
+          }
+          Publish-PSResource -Path ./dist/stage/Zeta -Repository PSGallery -ApiKey $env:PSGALLERY_API_KEY -SkipDependenciesCheck
+          Write-Host 'Published Zeta to the PowerShell Gallery.'

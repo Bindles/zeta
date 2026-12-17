@@ -10,6 +10,7 @@ $script:ZetaPromptRendered = $false
 $script:ZetaVisitHook = $null
 $script:ZetaLastVisitPath = ''
 $script:ZetaLeftCache = $null
+$script:ZetaRenderHistory = New-Object 'System.Collections.Generic.List[double]'
 
 function Get-ZetaPromptState {
     param([int]$ExitCode = 0, [double]$DurationMs = 0)
@@ -42,6 +43,7 @@ function Get-ZetaPromptState {
         Kube       = $kube
         Battery    = $battery
         HistoryId  = 0
+        Hyperlinks = $false
         Config     = $config
     }
 }
@@ -101,9 +103,9 @@ function Get-ZetaPromptSignature {
     $langs = ''
     if ($State.Langs) { $langs = (@($State.Langs | ForEach-Object { "$($_.Name):$($_.Version)" }) -join ',') }
 
-    return ('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}' -f `
+    return ('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}' -f `
             $Theme.name, $Mode, $Width, $RightReserve, $State.Path, $State.ExitCode, $git, $langs,
-        $State.Kube, $env:VIRTUAL_ENV, $env:AWS_PROFILE, $env:DOCKER_CONTEXT, (Test-ZetaElevated), (Get-ZetaGlyphTier))
+        $State.Kube, $env:VIRTUAL_ENV, $env:AWS_PROFILE, $env:DOCKER_CONTEXT, (Test-ZetaElevated), (Get-ZetaGlyphTier), $State.Hyperlinks)
 }
 
 function Write-ZetaPrompt {
@@ -126,16 +128,24 @@ function Write-ZetaPrompt {
         if ($native -ne 0) { $exitCode = $native }
     }
 
-    $durationMs = 0
-    if ($config.prompt.duration -and $script:ZetaCommandStart) {
-        $durationMs = ([DateTime]::UtcNow - $script:ZetaCommandStart).TotalMilliseconds
-        $script:ZetaLastDurationMs = $durationMs
+    $rawDurationMs = 0
+    if ($script:ZetaCommandStart) {
+        $rawDurationMs = ([DateTime]::UtcNow - $script:ZetaCommandStart).TotalMilliseconds
+        $script:ZetaLastDurationMs = $rawDurationMs
         $script:ZetaCommandStart = $null
     }
+    $durationMs = 0
+    if ($config.prompt.duration) { $durationMs = $rawDurationMs }
     $script:ZetaLastExitCode = $exitCode
 
     [void](Receive-ZetaWorker)
     $state = Get-ZetaPromptState -ExitCode $exitCode -DurationMs $durationMs
+
+    # Real terminal only: OSC 133/7/9;9 marks and clickable directory links are for a live
+    # terminal, never for captured prompt strings used by docs and parity tests.
+    $integration = $false
+    if (-not $Capture -and (Test-ZetaShellIntegration -Config $config)) { $integration = $true }
+    if ($integration -and $config.features.hyperlinks) { $state.Hyperlinks = $true }
 
     # Directory tracking for the z plugin: one append per actual cd, never per prompt.
     if ($script:ZetaVisitHook -and $script:ZetaLastVisitPath -ne $state.Path) {
@@ -204,20 +214,41 @@ function Write-ZetaPrompt {
     $output = $line1 + "`n" + $line2
     $script:ZetaPromptRendered = $true
 
-    if (-not $Capture -and $config.prompt.title) { Update-ZetaTerminalTitle -Theme $theme }
+    if ($integration) {
+        $prefix = Get-ZetaPromptPrefix -Path $state.Path -ExitCode $exitCode
+        if ($config.features.notifications -and $rawDurationMs -gt 0 -and $rawDurationMs -ge [int]$config.prompt.notifyThresholdMs) {
+            $label = Get-ZetaDisplayPath -Path $state.Path -MaxSegments 2 -Shorten
+            $took = Format-ZetaDuration -Milliseconds $rawDurationMs
+            if ($exitCode -eq 0) { $body = "Command finished in $took" }
+            else { $body = "Command failed (exit $exitCode) in $took" }
+            Send-ZetaTerminalNotification -Title ("Zeta | {0}" -f $label) -Body $body
+        }
+        # OSC 133 A starts the prompt, B starts the command line; C is emitted when a line
+        # is accepted by PSReadLine, D is emitted at the start of the next prompt.
+        $output = $prefix + $output + (Get-ZetaShellIntegrationMark -Stage 'B')
+    }
+
+    if (-not $Capture -and $config.prompt.title) { Update-ZetaTerminalTitle -Theme $theme -Path $state.Path -Git $state.Git }
 
     $script:ZetaLastRenderMs = [Math]::Round((([DateTime]::UtcNow) - $renderStart).TotalMilliseconds, 2)
+    if ($script:ZetaRenderHistory) {
+        $script:ZetaRenderHistory.Add([double]$script:ZetaLastRenderMs)
+        if ($script:ZetaRenderHistory.Count -gt 32) { $script:ZetaRenderHistory.RemoveAt(0) }
+    }
     # Return the prompt; do not write it. When a prompt function returns an empty string,
     # the console host appends its own "PS>" fallback after ours.
     return $output
 }
 
 function Update-ZetaTerminalTitle {
-    param([hashtable]$Theme)
+    param([hashtable]$Theme, [string]$Path, [hashtable]$Git)
 
     try {
-        $path = Get-ZetaDisplayPath -Path (Get-Location).Path -MaxSegments 2
-        $title = "$path  |  $($Theme.name)"
+        if (-not $Path) { $Path = (Get-Location).Path }
+        $display = Get-ZetaDisplayPath -Path $Path -MaxSegments 2
+        $branch = ''
+        if ($Git -and $Git.Repo -and $Git.Branch) { $branch = '  ' + (Get-ZetaGlyph 'branch') + ' ' + $Git.Branch }
+        $title = "$display$branch  |  Zeta $($Theme.name)"
         if ($title -eq $script:ZetaTitleCache) { return }
         $Host.UI.RawUI.WindowTitle = $title
         $script:ZetaTitleCache = $title
@@ -339,7 +370,18 @@ function Enable-ZetaPromptHooks {
         # Timing: fires when the line is accepted, before execution - no Enter rebinding.
         Set-PSReadLineOption -AddToHistoryHandler {
             param([string]$line)
-            $global:ZetaCommandStart = [DateTime]::UtcNow
+            $now = [DateTime]::UtcNow
+            $global:ZetaCommandStart = $now
+            $global:ZetaLastCommandLine = $line
+            try { $script:ZetaCommandStart = $now } catch { }
+            try {
+                $cfg = Get-ZetaConfig
+                if (Test-ZetaShellIntegration -Config $cfg) {
+                    $script:ZetaShellCommandPending = $true
+                    Write-ZetaShellIntegrationRaw -Sequence ((Get-ZetaShellIntegrationMark -Stage 'C') + (Get-ZetaProgressSequence -State 3))
+                }
+            }
+            catch { }
             return $true
         }
     }
@@ -384,6 +426,10 @@ function Enable-ZetaPromptHooks {
 function Remove-ZetaPromptHooks {
     try { Set-PSReadLineOption -AddToHistoryHandler $null } catch { }
     $script:ZetaHooksInstalled = $false
+}
+
+function Get-ZetaRenderHistory {
+    return @($script:ZetaRenderHistory)
 }
 
 function Set-ZetaPromptFunction {

@@ -74,8 +74,8 @@ Write-Host '  parse check: clean' -ForegroundColor Green
 
 if ($Package) {
     if (-not (Test-Path -LiteralPath $OutputDirectory)) { New-Item -ItemType Directory -Path $OutputDirectory | Out-Null }
-    $version = '1.1.0'
-    $zip = Join-Path $OutputDirectory "zeta-$version.zip"
+    $version = [string](Import-PowerShellDataFile (Join-Path $root 'src/Zeta.psd1')).ModuleVersion
+    $zip = Join-Path $OutputDirectory "Zeta-$version.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 
     # Compress-Archive flattens when handed several paths, so stage the exact tree first.

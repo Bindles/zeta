@@ -1,6 +1,7 @@
 # Build output
 dist/
 crates/zeta-core/target/
+crates/zeta-core/Cargo.lock
 target/
 
 # Editor and OS noise

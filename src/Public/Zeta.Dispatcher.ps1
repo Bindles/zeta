@@ -1,5 +1,12 @@
 function Show-ZetaHelp {
     $sections = @(
+        @{ Title = 'NOVA'; Items = @(
+                @('zeta nova', 'switch to NOVA mode: theme, marks, notifications, links, banner'),
+                @('zeta dash', 'open the orbital command deck'),
+                @('zeta dash watch', 'live telemetry dashboard (Ctrl+C exits)'),
+                @('zeta dash json', 'dashboard data as an object'),
+                @('zeta banner', 'print the NOVA banner')
+            ) },
         @{ Title = 'THEMES'; Items = @(
                 @('zeta theme list', 'list installed themes'),
                 @('zeta theme set <name>', 'switch theme (saved)'),
@@ -33,7 +40,7 @@ function Show-ZetaHelp {
             ) }
     )
 
-    Write-Host (("Zeta {0} - the oh-my-zsh of PowerShell" -f $script:ZetaVersion)) -ForegroundColor Cyan
+    Write-Host (("Zeta {0} // NOVA - the oh-my-zsh of PowerShell" -f $script:ZetaVersion)) -ForegroundColor Cyan
     foreach ($section in $sections) {
         Write-Host ''
         Write-Host $section.Title -ForegroundColor DarkCyan
@@ -57,8 +64,13 @@ function Show-ZetaConfig {
         @('prompt.duration', [string]$config.prompt.duration, 'show last command time'),
         @('prompt.rightAlign', [string]$config.prompt.rightAlign, 'right-hand segments'),
         @('prompt.title', [string]$config.prompt.title, 'set the tab title'),
+        @('prompt.notifyThresholdMs', [string]$config.prompt.notifyThresholdMs, 'notify after commands this long'),
         @('features.completion', [string]$config.features.completion, 'tab | menu | predictive'),
         @('features.predictions', [string]$config.features.predictions, 'PSReadLine predictions'),
+        @('features.shellIntegration', [string]$config.features.shellIntegration, 'OSC 133 marks, cwd, progress'),
+        @('features.notifications', [string]$config.features.notifications, 'OSC 777 long-command notify'),
+        @('features.hyperlinks', [string]$config.features.hyperlinks, 'OSC 8 clickable directory'),
+        @('features.banner', [string]$config.features.banner, 'NOVA banner on shell start'),
         @('plugins', (@($config.plugins) -join ', '), 'enabled plugins')
     )
     foreach ($row in $rows) {
@@ -180,6 +192,18 @@ function zeta {
             Get-ZetaSegmentCatalog | Format-Table -AutoSize -Wrap Id, Description
             return
         }
+        'nova' { return (Enable-ZetaNova) }
+        'dash' {
+            $dashAction = ''
+            if ($Argument) { $dashAction = $Argument.ToLowerInvariant() }
+            switch ($dashAction) {
+                'watch' { return (Show-ZetaDashboard -Watch) }
+                { $_ -in @('json', '--json') } { return (Show-ZetaDashboard -Json) }
+                { $_ -in @('plain', '--plain') } { return (Show-ZetaDashboard -Plain) }
+                default { return (Show-ZetaDashboard) }
+            }
+        }
+        'banner' { Show-ZetaNovaBanner; return }
         'doctor' { return (Invoke-ZetaDoctor) }
         'ui' { return (Start-ZetaThemeStudio) }
         'studio' { return (Start-ZetaThemeStudio) }
