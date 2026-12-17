@@ -41,6 +41,27 @@ function New-ZetaCell {
     }
 }
 
+function Get-ZetaCellLayout {
+    <#
+    .SYNOPSIS
+        Visible cells with the gap and block decisions shared by rendering and width.
+    #>
+    param([object[]]$Cells)
+
+    $visible = @($Cells | Where-Object { $_ -and $_.Text })
+    $layout = New-Object System.Collections.ArrayList
+    $previousEndedWithSpace = $false
+    for ($i = 0; $i -lt $visible.Count; $i++) {
+        $cell = $visible[$i]
+        $isBlock = [bool](($cell.Style -eq 'pill' -or $cell.Style -eq 'block') -and $cell.Bg)
+        # One gap between cells; a chip already ends with padding, so don't double it.
+        $gap = [bool](($i -gt 0 -and -not $previousEndedWithSpace) -or ($i -eq 0 -and -not $isBlock))
+        [void]$layout.Add(@{ Cell = $cell; Block = $isBlock; Gap = $gap })
+        $previousEndedWithSpace = $isBlock
+    }
+    return $layout.ToArray()
+}
+
 function Format-ZetaCells {
     <#
     .SYNOPSIS
@@ -58,28 +79,23 @@ function Format-ZetaCells {
         [string]$Separator = '>'
     )
 
-    $visible = @($Cells | Where-Object { $_ -and $_.Text })
-    if ($visible.Count -eq 0) { return '' }
+    $layout = @(Get-ZetaCellLayout -Cells $Cells)
+    if ($layout.Count -eq 0) { return '' }
 
     if ($Mode -eq 'none') {
-        return (($visible | ForEach-Object { $_.Text }) -join " $Separator ")
+        return (($layout | ForEach-Object { $_.Cell.Text }) -join " $Separator ")
     }
 
     $sb = New-Object System.Text.StringBuilder
     $esc = $script:ZetaEsc
     $reset = $esc + '[0m'
     $defaultFg = Get-ZetaToneColor -Theme $Theme -Tone 'text'
-    $previousEndedWithSpace = $false
 
-    for ($i = 0; $i -lt $visible.Count; $i++) {
-        $cell = $visible[$i]
-        $isBlock = ($cell.Style -eq 'pill' -or $cell.Style -eq 'block') -and $cell.Bg
+    foreach ($item in $layout) {
+        $cell = $item.Cell
+        if ($item.Gap) { [void]$sb.Append(' ') }
 
-        # One gap between cells; a chip already ends with padding, so don't double it.
-        if ($i -gt 0 -and -not $previousEndedWithSpace) { [void]$sb.Append(' ') }
-        if ($i -eq 0 -and -not $isBlock) { [void]$sb.Append(' ') }
-
-        if ($isBlock) {
+        if ($item.Block) {
             $fg = $cell.Fg
             if (-not $fg) { $fg = Get-ZetaToneColor -Theme $Theme -Tone 'bg' }
             [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $cell.Bg -Background -Mode $Mode))
@@ -89,7 +105,6 @@ function Format-ZetaCells {
             [void]$sb.Append($cell.Text)
             [void]$sb.Append(' ')
             [void]$sb.Append($reset)
-            $previousEndedWithSpace = $true
             continue
         }
 
@@ -100,7 +115,6 @@ function Format-ZetaCells {
         if ($cell.Dim) { [void]$sb.Append($esc + '[2m') }
         [void]$sb.Append($cell.Text)
         [void]$sb.Append($reset)
-        $previousEndedWithSpace = $false
     }
 
     return $sb.ToString()
@@ -114,20 +128,10 @@ function Get-ZetaFormattedWidth {
     param([object[]]$Cells)
 
     $width = 0
-    $previousEndedWithSpace = $false
-    for ($i = 0; $i -lt $Cells.Count; $i++) {
-        $cell = $Cells[$i]
-        $isBlock = ($cell.Style -eq 'pill' -or $cell.Style -eq 'block') -and $cell.Bg
-        if ($i -gt 0 -and -not $previousEndedWithSpace) { $width += 1 }
-        if ($i -eq 0 -and -not $isBlock) { $width += 1 }
-        if ($isBlock) {
-            $width += (Get-ZetaVisibleLength $cell.Text) + 2
-            $previousEndedWithSpace = $true
-        }
-        else {
-            $width += Get-ZetaVisibleLength $cell.Text
-            $previousEndedWithSpace = $false
-        }
+    foreach ($item in @(Get-ZetaCellLayout -Cells $Cells)) {
+        if ($item.Gap) { $width += 1 }
+        $width += Get-ZetaVisibleLength $item.Cell.Text
+        if ($item.Block) { $width += 2 }
     }
     return $width
 }
