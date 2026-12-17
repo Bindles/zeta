@@ -24,7 +24,7 @@
     "left": [
       { "segment": "context", "style": "plain", "fg": "muted" },
       { "segment": "dir", "style": "pill", "bg": "surface2", "fg": "accent", "bold": true },
-      { "segment": "git", "style": "plain", "fg": "ok" },
+      { "segment": "git", "style": "plain" },
       { "segment": "langs", "style": "plain", "fg": "magenta" },
       { "segment": "kube", "style": "plain", "fg": "info" },
       { "segment": "venv", "style": "plain", "fg": "cyan" },

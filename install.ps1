@@ -36,7 +36,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$version = '1.0.0'
+$version = '1.1.0'
 $moduleName = 'Zeta'
 
 function Write-Step {
@@ -170,6 +170,8 @@ if (-not $NoProfile) {
 
 # --- 5. Verify ---------------------------------------------------------------------
 $target = $installed[0]
+$previousUtf8 = $env:ZETA_UTF8
+$env:ZETA_UTF8 = '1'   # keep the preview glyphs readable even when output is redirected
 try {
     Import-Module (Join-Path $target 'Zeta.psd1') -Force -ErrorAction Stop
     Initialize-Zeta -NoHooks -ErrorAction Stop | Out-Null
@@ -187,6 +189,10 @@ try {
 }
 catch {
     Write-Warning ("installed, but the self-check failed: {0}" -f $_.Exception.Message)
+}
+finally {
+    if ($null -eq $previousUtf8) { Remove-Item Env:\ZETA_UTF8 -ErrorAction SilentlyContinue }
+    else { $env:ZETA_UTF8 = $previousUtf8 }
 }
 
 if (-not $Quiet) {

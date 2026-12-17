@@ -74,7 +74,7 @@ Write-Host '  parse check: clean' -ForegroundColor Green
 
 if ($Package) {
     if (-not (Test-Path -LiteralPath $OutputDirectory)) { New-Item -ItemType Directory -Path $OutputDirectory | Out-Null }
-    $version = '1.0.0'
+    $version = '1.1.0'
     $zip = Join-Path $OutputDirectory "zeta-$version.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 

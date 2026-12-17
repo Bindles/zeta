@@ -1,6 +1,6 @@
 @{
     RootModule        = 'Zeta.psm1'
-    ModuleVersion     = '1.0.0'
+    ModuleVersion     = '1.1.0'
     GUID              = 'b3c1e0f2-4a7d-4c2f-9a11-5e6d8c0f7a21'
     Author            = 'Zeta'
     CompanyName       = 'Zeta'
@@ -39,9 +39,9 @@
     PrivateData       = @{
         PSData = @{
             Tags       = @('prompt', 'theme', 'terminal', 'oh-my-zsh', 'productivity', 'windows-terminal')
-            ProjectUri = 'https://github.com/zeta-shell/zeta'
+            ProjectUri = 'https://github.com/Bindles/zeta'
             LicenseUri = 'https://opensource.org/licenses/MIT'
-            ReleaseNotes = 'v0.1.0 - initial vertical slice: theme engine, async prompt, plugins, Rust sensor, WT fragment.'
+            ReleaseNotes = 'v1.1.0 - UTF-8 glyphs in Windows Terminal, prompt returned to the host, clean ASCII fallback, state-coloured git segment, theme next/prev, config get/set, segments list and zeta tab completion.'
         }
     }
 }

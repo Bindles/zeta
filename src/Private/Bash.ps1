@@ -83,6 +83,7 @@ function Export-ZetaBashTheme {
     $text = Get-ZetaToneColor -Theme $theme -Tone 'text'
     $muted = Get-ZetaToneColor -Theme $theme -Tone 'muted'
     $accent = Get-ZetaToneColor -Theme $theme -Tone 'accent'
+    $ok = Get-ZetaToneColor -Theme $theme -Tone 'ok'
     $warn = Get-ZetaToneColor -Theme $theme -Tone 'warn'
     $err = Get-ZetaToneColor -Theme $theme -Tone 'err'
     $bg = Get-ZetaPaletteValue -Theme $theme -Key 'bg'
@@ -119,6 +120,7 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_ANSI_TEXT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $text -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_MUTED={0}' -f (Get-ZetaBashAnsiLiteral -Hex $muted -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_ACCENT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $accent -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_OK={0}' -f (Get-ZetaBashAnsiLiteral -Hex $ok -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_WARN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $warn -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_ERR={0}' -f (Get-ZetaBashAnsiLiteral -Hex $err -Mode $bashMode)))
     $lines.Add('')

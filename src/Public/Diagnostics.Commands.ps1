@@ -43,6 +43,15 @@ function Invoke-ZetaDoctor {
     }
     else { & $add 'Glyphs' 'ok' 'nerd font detected' '' }
 
+    # --- encoding -------------------------------------------------------------
+    $codePage = 0
+    try { $codePage = [int][Console]::OutputEncoding.CodePage } catch { }
+    if ($codePage -eq 65001) { & $add 'Encoding' 'ok' 'utf-8 (65001)' '' }
+    elseif ($tier -eq 'ascii' -and -not $env:ZETA_GLYPHS) {
+        & $add 'Encoding' 'warn' ("code page {0} - Unicode glyphs need UTF-8" -f $codePage) 'Run in Windows Terminal (Zeta switches it automatically), or run: chcp 65001'
+    }
+    else { & $add 'Encoding' 'ok' ("code page {0}" -f $codePage) '' }
+
     # --- PSReadLine -----------------------------------------------------------
     $psrl = Get-Module -ListAvailable PSReadLine | Sort-Object Version -Descending | Select-Object -First 1
     if ($psrl) {

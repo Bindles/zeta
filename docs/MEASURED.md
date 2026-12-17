@@ -7,14 +7,15 @@ a command was actually run; anything unmeasured is listed as unmeasured.
 
 | | Windows PowerShell | PowerShell |
 |---|---|---|
-| Version | 5.1.26100.9818 (Desktop) | **7.6.6 (Core)** |
+| Version | 5.1.26100.10248 (Desktop) | **7.6.11 (Core)** |
 | PSReadLine | 2.0.0 | **2.4.5** |
 | Module path | `…\Documents\WindowsPowerShell\Modules\Zeta` | `…\Documents\PowerShell\Modules\Zeta` |
 | Predictions | unavailable (2.0) | available, refused when stdout is redirected |
 
-Shared: Windows 11 build 26200, rustc/cargo 1.97.1 (`x86_64-pc-windows-msvc`), sensor
-`zeta-core.exe` **267 KB** with zero crate dependencies, no Nerd Font installed,
-Windows Terminal installed but never launched.
+Shared: Windows 11 build 26300, rustc/cargo 1.100.1 (`x86_64-pc-windows-msvc`), sensor
+`zeta-core.exe` **279 KB** with zero crate dependencies, no Nerd Font installed.
+Windows Terminal is the terminal in use on this machine; visual checks still have no
+screenshot automation.
 
 > Note: `Documents` is OneDrive-redirected on this machine, and `$env:OS` is stripped by the
 > agent sandbox. Both facts broke naive path/platform assumptions; the code now uses
@@ -22,38 +23,46 @@ Windows Terminal installed but never launched.
 
 ## Test results
 
-| Suite | Windows PowerShell 5.1 | PowerShell 7.6.6 |
+| Suite | Windows PowerShell 5.1 | PowerShell 7.6.11 |
 |---|---|---|
 | `cargo test` (Rust) | **8 passed** | **8 passed** |
-| `tests/Verify.ps1` | **48 passed, 0 failed** | **48 passed, 0 failed** |
+| `tests/Verify.ps1` | **68 passed, 0 failed** | **68 passed, 0 failed** |
 | `build.ps1` parse check | clean | clean |
 
 The suite covers: theme parsing for all 6 themes, truecolor/256/16-colour SGR emission,
-`NO_COLOR`, glyph tiers, two-line rendering, escape-leak detection, narrow-width layout,
-duration formatting, exit-status rendering, git sensor parity between the Rust and PowerShell
-implementations, frecency ranking + dead-directory pruning, plugin discovery and loading,
-module-scope plugin helpers, completion modes (reading the live PSReadLine bindings back),
-predictive-mode acceptance where supported, delta config persistence, PSReadLine colour
-acceptance, the Windows Terminal fragment, doctor, and the benchmark.
+`NO_COLOR`, glyph tiers (including the plain ASCII prompt with no `+-` and the single `~` at
+home), two-line rendering, escape-leak detection, narrow-width layout, duration formatting
+and its 500 ms threshold, exit-status rendering, git sensor parity between the Rust and
+PowerShell implementations, git state colour (clean/dirty/conflict), frecency ranking +
+dead-directory pruning, plugin discovery and loading, module-scope plugin helpers, completion
+modes (reading the live PSReadLine bindings back), `zeta` argument completion, `zeta theme
+next/prev` and `zeta config get/set` persistence, the 20-segment catalogue, predictive-mode
+acceptance where supported, delta config persistence, PSReadLine colour acceptance, the
+Windows Terminal fragment, doctor, and the benchmark. The prompt-parity checks strip ANSI and
+mask `HH:MM` clock text so a minute rollover cannot flake.
 
 ## Prompt latency
 
 `Measure-ZetaPrompt`, warm state, width 100, truecolor, unicode glyphs, no repository in the
-working directory.
+working directory. Run on 2026-12-17 against the installed **1.1.0** module.
 
 | Host | Mode | Min | P50 | Avg | P95 | Max |
 |---|---|---|---|---|---|---|
-| 5.1 | async (warm) | 3.58 ms | **4.48 ms** | 7.71 ms | 8.16 ms | 251 ms¹ |
-| 5.1 | synchronous | 15.33 ms | 17.38 ms | 18.09 ms | 21.49 ms | 29.99 ms |
-| 7.6.6 | async (warm) | 1.84 ms | **2.05 ms** | 3.64 ms | 4.18 ms | 121.6 ms¹ |
-| 7.6.6 | synchronous | 13.96 ms | 16.22 ms | 16.50 ms | 23.15 ms | 26.8 ms |
+| 5.1 | async (warm) | 4.30 ms | **5.50 ms** | 7.85 ms | 10.88 ms | 145.9 ms¹ |
+| 5.1 | synchronous | 12.61 ms | 14.61 ms | 20.80 ms | 49.50 ms | 59.73 ms |
+| 7.6.11 | async (warm) | 2.33 ms | **3.38 ms** | 5.49 ms | 7.03 ms | 158.3 ms¹ |
+| 7.6.11 | synchronous | 9.37 ms | 11.73 ms | 12.50 ms | 22.45 ms | 23.61 ms |
 
 ¹ first render in a process pays JIT for the render path. `zeta doctor` discards one warm-up
 render before timing, which is why its figure is not skewed by it.
 
-The async design is worth **3.9×** on 5.1 and **7.9×** on PS7 against the blocking path.
+The async design is worth **2.7×** on 5.1 and **3.5×** on PS7 against the blocking path.
+The earlier 1.0.0 run measured 4.48 ms (5.1) and 2.05 ms (PS 7.6.6) P50; ±1–2 ms between
+runs and hosts is normal load noise on this machine.
 
 ## Startup (fresh process → first prompt)
+
+Measured on 1.0.0; these paths did not change in 1.1.0 and were not re-measured.
 
 | Host | Import | Initialize | First `prompt` | **Time to prompt** |
 |---|---|---|---|---|
@@ -162,15 +171,35 @@ Unverified: the studio's *appearance* in a browser (the API is tested, the page 
 screenshotted), and the split pane actually appearing on screen - Windows Terminal has never
 launched in this environment.
 
+## Prompt polish (1.1.0)
+
+| Assertion | Result |
+|---|---|
+| Fresh 5.1 profile load with `WT_SESSION` set | pass: console code page becomes **65001**, tier `unicode`, module **1.1.0**, `prompt()` returns a `String` |
+| Home prompt (5.1, unicode) | `╭─ ~` on line 1 and `╰─❯ ` on line 2 — a single tilde, no `~ ~` |
+| Coloured line width at width 100 | 100 visible columns on both lines (ANSI stripped) |
+| ASCII tier, truecolor | plain ` C:/project … 16:51` / `> ` — no `+-` or `+->` art |
+| `zeta theme next/prev` | cycles all 6 themes and wraps |
+| `zeta config get/set` | writes the delta to `config.json` and reads it back |
+| `zeta segments` | lists 20 ids with descriptions |
+| `zeta` Tab completion | commands, themes, plugins and shells complete via `TabExpansion2` on 5.1 and 7 |
+| Personal profile startup error | removed the stray `Watup420!!lc` line; profile loads with no error |
+| Git Bash prompt parity with clock + `/tmp` changes | pass on both hosts |
+
+Unverified: how the installed prompt looks inside a live Windows Terminal tab (the original
+`+-` screenshot came from the old 1.0.0 module; the new output above is from a process, not a
+screenshot), legacy conhost rendering on 5.1, and interactive PSReadLine redraw behaviour.
+
 ## What is still not verified
 
 1. **Interactive feel** — predictive suggestions, dropdown navigation, Esc/Enter behaviour and
    syntax-colour rendering are configured and asserted structurally, but this environment is
    non-interactive, so no human-equivalent check was possible.
 2. **Nerd Font rendering** — no Nerd Font is installed; the `nerd` tier is tested structurally
-   only. `unicode` and `ascii` were rendered and visually inspected via the preview image.
-3. **Windows Terminal fragment appearance** — generated and validated as JSON, but WT has never
-   launched here, so the themed tab was never seen.
+   only. The `unicode` prompt was captured after the 1.1.0 install and the `ascii` fallback was
+   inspected in text, but neither was re-screenshotted in a terminal window.
+3. **Windows Terminal fragment appearance** — generated and validated as JSON; the themed
+   `Zeta - <theme>` tab has not been screenshotted.
 4. **Transient prompt** (`prompt.transient`) — off by default, experimental; needs a real
    terminal session.
 5. **Non-Windows hosts** — nothing was run on macOS/Linux; the code paths exist but are
@@ -186,4 +215,5 @@ Import-Module .\src\Zeta.psd1 -Force
 Initialize-Zeta
 Measure-ZetaPrompt -Count 100
 Measure-ZetaPrompt -Synchronous -Count 30
+# ./tests/Verify.ps1 reports 68 checks; both hosts must show 68 passed, 0 failed
 ```

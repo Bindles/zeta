@@ -22,6 +22,9 @@ function Initialize-Zeta {
 
     $config = Get-ZetaConfig -Refresh
     [void](Enable-ZetaVirtualTerminal)
+    # Windows Terminal supports UTF-8 even when Windows PowerShell 5.1 starts in code page 437.
+    # Switch before the glyph tier is read so the prompt keeps its box-drawing glyphs.
+    [void](Enable-ZetaUtf8Output)
 
     # Refresh cached capability decisions now that VT/normalisation is in place.
     [void](Get-ZetaAnsiMode -Refresh)

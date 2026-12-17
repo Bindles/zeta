@@ -66,6 +66,77 @@ __zeta_detect_elevated() {
 
 # ---------------------------------------------------------------------------- segments
 
+# Convert a Windows drive path (C:\Users\me) or POSIX path to an MSYS path. Sets REPLY.
+__zeta_msys_path() {
+    case "$1" in
+        [A-Za-z]:[\\/]*)
+            local drive=${1:0:1}
+            local rest=${1:2}
+            rest=${rest//\\//}
+            while [ "${rest%/}" != "$rest" ]; do rest=${rest%/}; done
+            REPLY="/${drive,,}$rest"
+            ;;
+        /*)
+            if [ "$1" = "/" ]; then REPLY='/'; else REPLY=${1%/}; fi
+            ;;
+        *)
+            REPLY='' ;;
+    esac
+}
+
+# Physical Windows path behind Git Bash's /tmp mount. Reading /proc/mounts uses
+# builtins only, so the prompt does not fork. Sets REPLY.
+__zeta_tmp_root() {
+    if [ -n "${__zeta_tmp_root_posix:-}" ]; then
+        REPLY=$__zeta_tmp_root_posix
+        return 0
+    fi
+
+    local dev mnt rest
+    if [ -r /proc/mounts ]; then
+        while read -r dev mnt rest; do
+            if [ "$mnt" = "/tmp" ]; then
+                # /proc/mounts escapes spaces and backslashes; use the env fallbacks instead.
+                case "$dev" in
+                    *"\\"*) continue ;;
+                esac
+                __zeta_msys_path "$dev"
+                if [ -n "$REPLY" ]; then
+                    __zeta_tmp_root_posix=$REPLY
+                    return 0
+                fi
+            fi
+        done < /proc/mounts
+    fi
+
+    local base=${LOCALAPPDATA:-}
+    if [ -n "$base" ]; then
+        __zeta_msys_path "$base"
+        if [ -n "$REPLY" ] && [ -d "$REPLY/Temp" ]; then
+            __zeta_tmp_root_posix="$REPLY/Temp"
+            REPLY=$__zeta_tmp_root_posix
+            return 0
+        fi
+    fi
+    base=${USERPROFILE:-}
+    if [ -n "$base" ]; then
+        __zeta_msys_path "$base"
+        if [ -n "$REPLY" ]; then
+            __zeta_tmp_root_posix="$REPLY/AppData/Local/Temp"
+            REPLY=$__zeta_tmp_root_posix
+            return 0
+        fi
+    fi
+    local home=${HOME:-}
+    if [ -n "$home" ] && [ "$home" != "/" ]; then home=${home%/}; fi
+    if [ -n "$home" ]; then
+        __zeta_tmp_root_posix="$home/AppData/Local/Temp"
+        REPLY=$__zeta_tmp_root_posix
+        return 0
+    fi
+    return 1
+}
+
 __zeta_seg_dir() {
     local p=$PWD
     local win=0
@@ -73,14 +144,31 @@ __zeta_seg_dir() {
     # Git Bash can inherit a Windows-style PWD from the parent process; normalise it.
     case "$p" in
         [A-Za-z]:[\\/]*)
-            local drive=${p:0:1}
-            local rest=${p:2}
-            rest=${rest//\\//}
-            while [ "${rest%/}" != "$rest" ]; do rest=${rest%/}; done
-            p="/${drive,}$rest"
+            __zeta_msys_path "$p"
+            p=$REPLY
             win=1
             ;;
     esac
+
+    local home=${HOME:-}
+    if [ -n "$home" ] && [ "$home" != "/" ]; then home=${home%/}; fi
+
+    # Git Bash shows the Windows temp folder as /tmp; PowerShell shows its real,
+    # usually home-relative path. Resolve /tmp first so the home shortcut and tail
+    # truncation match PowerShell.
+    if [ "$win" -eq 0 ]; then
+        case "${OSTYPE:-}" in
+            msys*|cygwin*|win32*)
+                case "$p" in
+                    /tmp|/tmp/*)
+                        if __zeta_tmp_root; then
+                            p="$REPLY${p#/tmp}"
+                        fi
+                        ;;
+                esac
+                ;;
+        esac
+    fi
 
     # In MSYS/Cygwin, /c/... is the C: drive. PowerShell shows it as C:/...,
     # so keep the drive spelling in the prompt to match it.
@@ -95,8 +183,6 @@ __zeta_seg_dir() {
     fi
 
     local tilde=0
-    local home=${HOME:-}
-    if [ -n "$home" ] && [ "$home" != "/" ]; then home=${home%/}; fi
     if [ -n "$home" ]; then
         local cmp_p=$p cmp_home=$home
         case "${OSTYPE:-}" in
@@ -107,7 +193,8 @@ __zeta_seg_dir() {
                 ;;
         esac
         if [ "$cmp_p" = "$cmp_home" ]; then
-            REPLY="$ZETA_GLYPH_HOME ~"
+            # At home the path is already '~'; a home glyph would read '~ ~'.
+            REPLY='~'
             return
         elif [[ $cmp_p == "$cmp_home"/* ]]; then
             p=${p:${#home}+1}
@@ -127,7 +214,7 @@ __zeta_seg_dir() {
         else
             out="${parts[*]}"
         fi
-        REPLY="$ZETA_GLYPH_FOLDER ~/$out"
+        if [ -n "$ZETA_GLYPH_FOLDER" ]; then REPLY="$ZETA_GLYPH_FOLDER ~/$out"; else REPLY="~/$out"; fi
         return
     fi
 
@@ -149,7 +236,7 @@ __zeta_seg_dir() {
         else
             out="$display"
         fi
-        REPLY="$ZETA_GLYPH_FOLDER $out"
+        if [ -n "$ZETA_GLYPH_FOLDER" ]; then REPLY="$ZETA_GLYPH_FOLDER $out"; else REPLY="$out"; fi
         return
     fi
 
@@ -158,7 +245,7 @@ __zeta_seg_dir() {
     else
         out="${parts[*]}"
     fi
-    REPLY="$ZETA_GLYPH_FOLDER /$out"
+    if [ -n "$ZETA_GLYPH_FOLDER" ]; then REPLY="$ZETA_GLYPH_FOLDER /$out"; else REPLY="/$out"; fi
 }
 
 __zeta_seg_git() {
@@ -166,6 +253,7 @@ __zeta_seg_git() {
     now=${now//[!0-9]/}
 
     if [ -n "${__zeta_git_ts:-}" ] && [ $(( now - __zeta_git_ts )) -lt 2 ]; then
+        __zeta_git_tone=$__zeta_git_tone_cached
         REPLY=$__zeta_git_text
         return
     fi
@@ -175,7 +263,7 @@ __zeta_seg_git() {
         out=$("$ZETA_CORE" git --path "$PWD" 2>/dev/null)
     fi
 
-    local text=''
+    local text='' tone=''
     if [ -n "$out" ] && [[ $out == OK$'\t'* ]]; then
         local status branch ahead behind staged modified untracked conflict stash detached
         IFS=$'\t' read -r status branch ahead behind staged modified untracked conflict stash detached <<< "$out"
@@ -187,10 +275,17 @@ __zeta_seg_git() {
             [ "${modified:-0}" -gt 0 ] 2>/dev/null && text+=" $ZETA_GLYPH_MODIFIED$modified"
             [ "${untracked:-0}" -gt 0 ] 2>/dev/null && text+=" $ZETA_GLYPH_UNTRACKED$untracked"
             [ "${conflict:-0}" -gt 0 ] 2>/dev/null && text+=" $ZETA_GLYPH_CONFLICT$conflict"
+            # Same tones as PowerShell's git segment: conflict err, dirty warn, clean ok.
+            if [ "${conflict:-0}" -gt 0 ] 2>/dev/null; then tone=err
+            elif [ "${staged:-0}" -gt 0 ] 2>/dev/null || [ "${modified:-0}" -gt 0 ] 2>/dev/null || [ "${untracked:-0}" -gt 0 ] 2>/dev/null; then tone=warn
+            else tone=ok
+            fi
         fi
     fi
 
     __zeta_git_text=$text
+    __zeta_git_tone_cached=$tone
+    __zeta_git_tone=$tone
     __zeta_git_ts=$now
     REPLY=$text
 }
@@ -216,7 +311,7 @@ __zeta_seg_duration() {
         local now=${EPOCHREALTIME/./}
         local start=${__zeta_cmd_start/./}
         local ms=$(( (now - start) / 1000 ))
-        if [ "$ms" -ge 100 ]; then
+        if [ "$ms" -ge 500 ]; then
             if [ "$ms" -lt 1000 ]; then REPLY="${ms}ms"; else REPLY=$(awk "BEGIN{printf \"%.2fs\", $ms/1000}"); fi
             return
         fi
@@ -282,6 +377,15 @@ __zeta_render() {
         esac
     fi
 
+    # A theme that leaves git fg unset gets the state colour: clean ok, dirty warn, conflict err.
+    if [ "$id" = "git" ] && [ "${ZETA_SEG_git_FG_SET:-1}" = "0" ]; then
+        case "${__zeta_git_tone:-}" in
+            ok) fg=${ZETA_ANSI_OK:-$fg} ;;
+            warn) fg=${ZETA_ANSI_WARN:-$fg} ;;
+            err) fg=${ZETA_ANSI_ERR:-$fg} ;;
+        esac
+    fi
+
     local o='\[' c='\]'
     local is_block=0
     if [ "$style" = "pill" ] || [ "$style" = "block" ]; then is_block=1; fi
@@ -338,25 +442,40 @@ __zeta_build_prompt() {
         fi
     done
 
+    local rprev_space=1 rfirst=1
     for id in $ZETA_RIGHT_SEGMENTS; do
         __zeta_segment "$id"
         text=$REPLY
         [ -z "$text" ] && continue
         __zeta_render "$id" "$text"
-        if [ -n "$right_plain" ]; then right+='  '; right_plain+='  '; fi
-        right+=$REPLY
+
+        # Same gap rules as the left side and PowerShell's Get-ZetaCellLayout.
         style_var="ZETA_SEG_${id}_STYLE"
         seg_style=${!style_var}
+        bg_var="ZETA_SEG_${id}_BG"
+        is_block=0
         case "$seg_style" in
-            pill|block)
-                local bg_var="ZETA_SEG_${id}_BG"
-                if [ -n "${!bg_var}" ]; then right_plain+=" $text "; else right_plain+=$text; fi
-                ;;
-            *) right_plain+=$text ;;
+            pill|block) if [ -n "${!bg_var}" ]; then is_block=1; fi ;;
         esac
+
+        if [ "$rfirst" -eq 1 ]; then
+            if [ "$is_block" -eq 0 ]; then right+=' '; right_plain+=' '; fi
+            rfirst=0
+        elif [ "$rprev_space" -eq 0 ]; then
+            right+=' '; right_plain+=' '
+        fi
+        right+=$REPLY
+
+        if [ "$is_block" -eq 1 ]; then
+            right_plain+=" $text "
+            rprev_space=1
+        else
+            right_plain+=$text
+            rprev_space=0
+        fi
     done
 
-    local left_len=$(( ${#left_plain} + 2 ))
+    local left_len=$(( ${#left_plain} + ${#ZETA_GLYPH_CORNER} + ${#ZETA_GLYPH_DASH} ))
     local right_len=${#right_plain}
     local pad=''
     local pad_len=$(( width - left_len - right_len ))

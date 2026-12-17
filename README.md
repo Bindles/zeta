@@ -7,7 +7,7 @@ makes Windows PowerShell and PowerShell 7 look like a modern terminal — withou
 single PowerShell semantic. Every cmdlet, module, and .NET type still works exactly as before.
 
 ```
-╭─  ▸ ~/dev/zeta  ⎇ feat/terminal +2 ~1 ?3                                  ⏱ 1.24s  14:03
+╭─ ▸ ~/dev/zeta  ◆ feat/terminal ↑1 +2 ~1 ?3                              ◴ 1.24s 14:03
 ╰─❯
 ```
 
@@ -47,6 +47,10 @@ changes. Opt out of either with `-NoProfile` / `-NoBashProfile`.
 ```powershell
 zeta theme list                  # 6 shipped themes
 zeta theme set tokyo-night       # persists to config.json
+zeta theme next                  # next theme (zeta theme prev goes back)
+zeta config get prompt.duration  # read one setting
+zeta config set prompt.duration false
+zeta segments                    # list the 20 segments and what they show
 zeta plugin list                 # what is loaded, what it requires
 zeta plugin add docker
 zeta completion menu             # Tab -> dropdown; Shift+Tab -> inline cycling
@@ -64,7 +68,9 @@ zeta update                      # git pull + reinstall (refuses on a dirty tree
 | **10 plugins** | core (`take`, `up`, `extract`), git, z, history, docker, dotnet, python, clip, dirhistory, fetch |
 | **`z` jump** | frecency index: `z part-of-path`, `z -l`, `z -` — **same index in PowerShell and bash** |
 | **Windows Terminal** | a real profile fragment with a matching colour scheme, not just a prompt |
-| **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install |
+| **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install; the ASCII tier is plain text (`folder  git` + `>`) with no `+-` box art |
+| **Polished defaults** | Windows Terminal switches to UTF-8 automatically (5.1 keeps `╭─ ❯`); home shows a single `~`; git colour follows state (green clean, amber dirty, red conflict); timing starts at 500 ms |
+| **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins and shells |
 
 ### Completion style
 
@@ -117,7 +123,7 @@ Bash is not a second-class guest. `zeta shell bash` hands bash a generated theme
 bash prompt renders the **same theme**: same pill, same colours, same glyphs, same truncation.
 The context segment matches too: an elevated shell shows the lock and user, and SSH shows the
 arrow and user@host. Regression tests assert the two prompts match after stripping ANSI, both
-under home and outside it.
+under home and outside it, and in the Windows temp folder.
 
 | | PowerShell | Git Bash |
 |---|---|---|
@@ -232,13 +238,14 @@ profile -> Import-Module Zeta -> Initialize-Zeta
 
 - **PowerShell owns composition.** Themes, layout, ANSI, plugins, all user-facing cmdlets. This
   is the part you are meant to hack on.
-- **Rust owns sensors.** One static binary, **zero crate dependencies**, 267 KB. It reports git
+- **Rust owns sensors.** One static binary, **zero crate dependencies**, 279 KB. It reports git
   state and maintains the frecency index. If it is missing, every sensor has a pure-PowerShell
   fallback — the shell degrades, it never breaks.
 - **The prompt never blocks.** Segments declare a TTL; stale values are served while a single
   background runspace refreshes them. Rendering is memoised on a state signature.
 - **Three glyph tiers and three colour depths**, auto-detected, so a fresh Windows install with
-  no Nerd Font and no truecolor still looks deliberate.
+  no Nerd Font and no truecolor still looks deliberate. In Windows Terminal, Zeta sets the
+  console output to UTF-8 on start, so Windows PowerShell 5.1 gets the Unicode tier too.
 
 Full design rationale, alternatives considered, and the roadmap: [`docs/PLAN.md`](docs/PLAN.md).
 Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
@@ -247,7 +254,7 @@ Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 58 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 68 checks, no Pester needed, runs on 5.1 and 7
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
 
@@ -269,9 +276,6 @@ Uninstall-Zeta               # remove the profile block only
 Uninstall-Zeta -RemoveModule # also delete the installed module
 ```
 
-## License
-
-MIT.
 ---
 
 ## Project files
@@ -282,7 +286,7 @@ MIT.
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 58 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 68 checks, no Pester needed |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
 ## License

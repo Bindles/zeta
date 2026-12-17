@@ -159,6 +159,15 @@ function Write-ZetaPrompt {
         foreach ($cell in $rightCells) { $rightLength += (Get-ZetaVisibleLength $cell.Text) + 1 }
     }
 
+    $corner = Get-ZetaGlyph 'corner'
+    $cornerEnd = Get-ZetaGlyph 'cornerEnd'
+    $dash = Get-ZetaGlyph 'dash'
+    $arrow = Get-ZetaGlyph 'prompt'
+    $muted = Get-ZetaToneColor -Theme $theme -Tone 'muted'
+    $accent = Get-ZetaToneColor -Theme $theme -Tone 'accent'
+    # Box corners are two cells in the unicode tier and zero in the plain ascii tier.
+    $frameLength = Get-ZetaVisibleLength ($corner + $dash)
+
     # The left side is expensive (segment dispatch, palette lookups, width maths) and only
     # changes when its inputs change - so memoise the rendered string on a signature.
     $signature = Get-ZetaPromptSignature -State $state -Theme $theme -Width $width -Mode $mode -RightReserve $rightLength
@@ -172,7 +181,7 @@ function Write-ZetaPrompt {
         $leftCells = @(Fit-ZetaCells -Cells $leftCells -Width $width -RightReserve $rightLength)
         $leftText = Format-ZetaCells -Cells $leftCells -Theme $theme -Mode $mode -Separator $separator
 
-        $leftLength = (Get-ZetaVisibleLength $leftText) + 2   # corner + dash
+        $leftLength = (Get-ZetaVisibleLength $leftText) + $frameLength
         $script:ZetaLeftCache = @{ Signature = $signature; Text = $leftText; Length = $leftLength }
     }
 
@@ -181,15 +190,9 @@ function Write-ZetaPrompt {
         $padding = ' ' * ($width - $leftLength - $rightLength)
     }
 
-    $corner = Get-ZetaGlyph 'corner'
-    $cornerEnd = Get-ZetaGlyph 'cornerEnd'
-    $dash = Get-ZetaGlyph 'dash'
-    $arrow = Get-ZetaGlyph 'prompt'
-    $muted = Get-ZetaToneColor -Theme $theme -Tone 'muted'
-    $accent = Get-ZetaToneColor -Theme $theme -Tone 'accent'
-
     $esc = $script:ZetaEsc
     if ($mode -eq 'none') {
+        # Plain cells have no pill padding here, so keep one space after the frame.
         $line1 = "$corner$dash $leftText$padding$rightText"
         $line2 = "$cornerEnd$dash$arrow "
     }
@@ -198,13 +201,16 @@ function Write-ZetaPrompt {
         $line2 = (ConvertTo-ZetaAnsi -Hex $muted -Mode $mode) + $cornerEnd + $dash + "$esc[0m" + (ConvertTo-ZetaAnsi -Hex $accent -Mode $mode) + $arrow + "$esc[0m" + ' '
     }
 
-    try { if ($Capture) { return ($line1 + "`n" + $line2) } else { [Console]::Out.Write($line1 + "`n" + $line2) } } catch { }
+    $output = $line1 + "`n" + $line2
     $script:ZetaPromptRendered = $true
 
     if (-not $Capture -and $config.prompt.title) { Update-ZetaTerminalTitle -Theme $theme }
 
     $script:ZetaLastRenderMs = [Math]::Round((([DateTime]::UtcNow) - $renderStart).TotalMilliseconds, 2)
-    return $null}
+    # Return the prompt; do not write it. When a prompt function returns an empty string,
+    # the console host appends its own "PS>" fallback after ours.
+    return $output
+}
 
 function Update-ZetaTerminalTitle {
     param([hashtable]$Theme)
@@ -390,13 +396,12 @@ function Set-ZetaPromptFunction {
         # Anything that runs first would reset it to True.
         $zetaSuccess = $?
         try {
-            Write-ZetaPrompt -Success $zetaSuccess
+            return (Write-ZetaPrompt -Success $zetaSuccess)
         }
         catch {
             # A broken prompt must never trap the user in a shell with no prompt.
-            [Console]::Out.Write("zeta> ")
+            return 'zeta> '
         }
-        return ''
     }
     Set-Item -Path Function:\global:prompt -Value $scriptBlock -Force
 }

@@ -36,8 +36,8 @@ function Get-ZetaSegmentCell {
             $path = $State.Path
             $text = Get-ZetaDisplayPath -Path $path -MaxSegments 3 -Shorten
             $homePath = $HOME
-            if ($homePath -and $path -eq $homePath) { $icon = Get-ZetaGlyph 'home' }
-            else { $icon = Get-ZetaGlyph 'folder' }
+            # At home the path is already '~'; a home glyph would read '~ ~'.
+            if (-not ($homePath -and $path -eq $homePath)) { $icon = Get-ZetaGlyph 'folder' }
             $tone = 'text'
         }
 
@@ -77,7 +77,8 @@ function Get-ZetaSegmentCell {
         }
 
         'duration' {
-            if ($State.DurationMs -ge 100) {
+            # Below half a second a timer is noise, not information.
+            if ($State.DurationMs -ge 500) {
                 $text = '{0} {1}' -f (Get-ZetaGlyph 'timer'), (Format-ZetaDuration $State.DurationMs)
                 $tone = 'muted'
             }
@@ -192,10 +193,35 @@ function Get-ZetaSegmentCell {
     return (New-ZetaCell -Id $Id -Text $text -Icon $icon -Fg $fg -Bg $bg -Style $style -Bold:($Entry.ContainsKey('bold') -and $Entry.bold) -Dim:($Entry.ContainsKey('dim') -and $Entry.dim))
 }
 
-function Get-ZetaSegmentIds {
+function Get-ZetaSegmentCatalog {
+    <#
+    .SYNOPSIS
+        Every segment id with a one-line description (used by docs and `zeta segments`).
+    #>
     return @(
-        'context', 'dir', 'git', 'langs', 'duration', 'clock', 'status', 'psversion',
-        'jobs', 'admin', 'kube', 'aws', 'docker', 'venv', 'battery', 'history',
-        'hostname', 'time', 'date', 'cwd'
+        [pscustomobject]@{ Id = 'context';  Description = 'Admin lock or SSH user@host badge' }
+        [pscustomobject]@{ Id = 'dir';      Description = 'Current folder, shortened; ~ for home' }
+        [pscustomobject]@{ Id = 'git';      Description = 'Branch, ahead/behind, staged, modified, untracked, conflicts' }
+        [pscustomobject]@{ Id = 'langs';    Description = 'Project languages detected from marker files' }
+        [pscustomobject]@{ Id = 'duration'; Description = 'Last command time, shown from 500 ms' }
+        [pscustomobject]@{ Id = 'clock';    Description = 'Time of day (HH:mm)' }
+        [pscustomobject]@{ Id = 'status';   Description = 'Non-zero exit code of the last command' }
+        [pscustomobject]@{ Id = 'psversion'; Description = 'PowerShell version' }
+        [pscustomobject]@{ Id = 'jobs';     Description = 'Running background jobs' }
+        [pscustomobject]@{ Id = 'admin';    Description = 'Elevation lock' }
+        [pscustomobject]@{ Id = 'kube';     Description = 'Current Kubernetes context' }
+        [pscustomobject]@{ Id = 'aws';      Description = 'AWS profile' }
+        [pscustomobject]@{ Id = 'docker';   Description = 'Docker context' }
+        [pscustomobject]@{ Id = 'venv';     Description = 'Active Python virtual environment' }
+        [pscustomobject]@{ Id = 'battery';  Description = 'Battery percentage' }
+        [pscustomobject]@{ Id = 'history';  Description = 'History number' }
+        [pscustomobject]@{ Id = 'hostname'; Description = 'Machine name' }
+        [pscustomobject]@{ Id = 'time';     Description = 'Time with seconds (HH:mm:ss)' }
+        [pscustomobject]@{ Id = 'date';     Description = 'Current date (yyyy-MM-dd)' }
+        [pscustomobject]@{ Id = 'cwd';      Description = 'Full working directory' }
     )
+}
+
+function Get-ZetaSegmentIds {
+    return @(Get-ZetaSegmentCatalog | ForEach-Object { $_.Id })
 }

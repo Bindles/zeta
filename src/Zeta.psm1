@@ -3,7 +3,7 @@
 Set-StrictMode -Version 2.0
 
 $script:ModuleRoot  = $PSScriptRoot
-$script:ZetaVersion = '1.0.0'
+$script:ZetaVersion = '1.1.0'
 $script:ZetaBoot    = [DateTime]::UtcNow
 
 $privateOrder = @('Compat', 'Config', 'Theme', 'Render', 'Cache', 'Sensors', 'Segments', 'Bash', 'Studio', 'Prompt', 'Plugins', 'Terminal')

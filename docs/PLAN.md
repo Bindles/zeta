@@ -3,7 +3,7 @@
 > **One line:** `oh-my-zsh`-class framework for PowerShell. Same shell semantics you already
 > have (every cmdlet, every module, every .NET type), a modern prompt/framework on top.
 
-Status: **v0.1 "vertical slice" implemented**, see `README.md` and `docs/MEASURED.md`.
+Status: **v1.1.0 "prompt polish" implemented**, see `README.md` and `docs/MEASURED.md`.
 
 ---
 
@@ -37,15 +37,15 @@ The question "ps1 or rust?" is a false binary. Both, with a hard boundary.
 
 | Metric | Measured |
 |---|---|
-| prompt render, warm, async | **4.48 ms** P50 (8.16 ms P95) |
-| prompt render, all sensors blocking, cold cache | **17.38 ms** P50 |
-| first render in a process (JIT) | up to 251 ms, once |
-| startup to first prompt (5.1, OneDrive profile) | ~1.1 s |
-| sensor binary | 267 KB, zero crates, 8 Rust unit tests |
-| PowerShell suite | 25/25 on 5.1 |
+| prompt render, warm, async | **5.50 ms** P50 on 5.1, **3.38 ms** P50 on PS 7.6.11 (1.1.0 run) |
+| prompt render, all sensors blocking, cold cache | **14.61 ms** P50 on 5.1, **11.73 ms** P50 on PS 7.6.11 |
+| first render in a process (JIT) | up to ~160 ms, once (1.1.0 run) |
+| startup to first prompt (5.1, OneDrive profile) | ~1.1 s (1.0.0 measurement) |
+| sensor binary | 279 KB, zero crates, 8 Rust unit tests |
+| PowerShell suite | 68/68 on 5.1 and on PS 7 |
 
-The 3.9× gap between blocking and async rendering is the justification for the whole cache +
-worker design. What is *not* separately measured: `zeta-core git` versus `git status` in
+The 2.7× gap on 5.1 (3.5× on PS 7) between blocking and async rendering is the justification for
+the whole cache + worker design. What is *not* separately measured: `zeta-core git` versus `git status` in
 isolation. Both were verified to produce identical state on the same repository, and the
 sidecar avoids one process spawn, but no isolated microbenchmark was run - so no speed claim
 is made for the Rust path beyond "it agrees and it costs one spawn instead of two".
@@ -178,7 +178,7 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 ## 6. Security model
 
 1. **No network at prompt time.** Only `Update-Zeta` touches the network, on explicit call.
-2. **Plugins are local files only.** No `https://…` plugin install in v0.1 — installing code
+2. **Plugins are local files only.** No `https://…` plugin install today — installing code
    by string is the #1 supply-chain hole in shell frameworks. `Enable-ZetaPlugin` accepts a
    local path; remote install is a roadmap item with signature verification.
 3. **No `Invoke-Expression` over downloaded content**, no base64 payloads, no autorun from
@@ -210,6 +210,14 @@ doctor, bench, tests.
 toggleable at runtime via `zeta completion`, alternate style always on Shift+Tab. Also fixed
 two latent bugs found while testing it: prompt exit-code capture (`$?` was reset before it was
 read) and config save writing the whole merged default tree instead of a delta.
+
+**v1.1 (shipped)** — prompt polish: Windows PowerShell 5.1 in Windows Terminal switches its
+output to UTF-8 on start and gets the Unicode glyph tier (`╭─`, `❯`) instead of ASCII `+-` art;
+the prompt returns text to the host instead of writing and returning `''` (no ghost `PS>`);
+`dir` shows one `~` at home; the ASCII tier is plain (`folder  git` + `>`); git colour follows
+state in the default themes; command timing starts at 500 ms; `zeta theme next/prev`, `zeta
+config get/set`, `zeta segments`, and Tab completion for `zeta`; Bash prompt parity extended to
+the Windows temp folder and clock-masked comparisons.
 
 **v0.2** — `zeta dash` (ratatui TUI: fuzzy dir/file jump, git branch switch, process killer);
 persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); theme hot-reload on
@@ -262,7 +270,8 @@ theme JSON into `~/.zeta/theme.bash` (palette, glyphs, per-segment style + ANSI 
 `src/Shell/zeta.bash` renders the prompt from that file and exposes `zeta`.
 
 - **Parity is tested, not asserted:** the suite renders both prompts at width 100 and compares
-them after stripping ANSI - they must be byte-identical, or the test fails.
+  them after stripping ANSI and masking the `HH:MM` clock - they must be byte-identical, or
+  the test fails.
 - **Live sync:** every theme change rewrites the file; bash re-sources it when the mtime moves
   (checked every 10 prompts, so the hot path stays fork-free).
 - **Hot path:** segment functions write to `REPLY` instead of forking; time comes from
@@ -340,7 +349,7 @@ These are the rules the implementation was actually held to, not aspirations:
 5. **No network, no remote code.** Prompt time makes zero network calls; plugins are local files;
    `Update-Zeta` only runs the installer from the checkout it already trusts, and refuses on a
    dirty tree.
-6. **Verification before claims.** 8 Rust tests + 25 PowerShell assertions on 5.1, and an
+6. **Verification before claims.** 8 Rust tests + 68 PowerShell assertions on 5.1 and 7, and an
    explicit "not verified" list for anything a non-interactive environment cannot honestly cover.
 7. **Atomic user state.** Config and frecency writes are temp-file-and-rename or append-only, so
    a killed process cannot corrupt them.

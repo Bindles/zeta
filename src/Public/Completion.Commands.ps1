@@ -100,3 +100,64 @@ function Set-ZetaCompletion {
 
     return (Get-ZetaCompletion)
 }
+
+# Argument completion for the `zeta` command itself: subcommands, theme names, plugin names,
+# shell names and completion modes. Works on Windows PowerShell 5.1 and PowerShell 7.
+Register-ArgumentCompleter -CommandName 'zeta' -ScriptBlock {
+    # A command-name completer receives (wordToComplete, commandAst, cursorPosition) on 5.1 and 7.
+    param($wordToComplete, $commandAst, $cursorPosition)
+
+    $words = @()
+    foreach ($element in $commandAst.CommandElements) {
+        if ($element -is [System.Management.Automation.Language.CommandParameterAst]) { continue }
+        $words += $element.Extent.Text.Trim('"', "'")
+    }
+    $tokens = @($words | Select-Object -Skip 1)
+    if ($tokens.Count -gt 0 -and $wordToComplete -and $tokens[$tokens.Count - 1] -eq $wordToComplete) {
+        $tokens = @($tokens | Select-Object -First ($tokens.Count - 1))
+    }
+
+    $position = $tokens.Count
+    $first = ''
+    $second = ''
+    if ($position -ge 1) { $first = $tokens[0].ToLowerInvariant() }
+    if ($position -ge 2) { $second = $tokens[1].ToLowerInvariant() }
+
+    $candidates = @()
+    switch ($position) {
+        0 {
+            $candidates = @('theme', 'plugin', 'config', 'segments', 'completion', 'shell', 'doctor', 'ui', 'bench', 'update', 'reload', 'version', 'help')
+        }
+        1 {
+            switch ($first) {
+                'theme' { $candidates = @('list', 'set', 'show', 'edit', 'next', 'prev') }
+                'plugin' { $candidates = @('list', 'add', 'remove') }
+                'config' { $candidates = @('get', 'set') }
+                'completion' { $candidates = @('tab', 'menu', 'predictive') }
+                'shell' { $candidates = @('bash', 'pwsh', 'powershell', 'tab', 'split', 'diagnose', 'list') }
+                default { $candidates = @() }
+            }
+        }
+        2 {
+            switch ($first) {
+                'theme' {
+                    if ($second -in @('set', 'show', 'edit')) {
+                        $candidates = @(Get-ZetaThemeList | ForEach-Object { $_.Name })
+                    }
+                }
+                'plugin' {
+                    if ($second -in @('add', 'remove')) {
+                        $candidates = @(Get-ZetaPlugin | ForEach-Object { $_.Name })
+                    }
+                }
+                'shell' {
+                    if ($second -in @('tab', 'split')) { $candidates = @('bash', 'pwsh') }
+                }
+            }
+        }
+    }
+
+    $candidates | Where-Object { $_ -like "$wordToComplete*" } | Sort-Object -Unique | ForEach-Object {
+        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+}

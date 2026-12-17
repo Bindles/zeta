@@ -85,3 +85,24 @@ function Get-ZetaThemeList {
         }
     }
 }
+
+function Get-ZetaNextThemeName {
+    <#
+    .SYNOPSIS
+        Next or previous theme name in sorted order, wrapping at the ends.
+    #>
+    param(
+        [string]$Current,
+        [ValidateSet('next', 'prev')][string]$Direction = 'next'
+    )
+
+    $names = @(Get-ZetaThemeDefinition | ForEach-Object { $_.Name })
+    if ($names.Count -eq 0) { return $Current }
+    $index = [Array]::IndexOf($names, $Current)
+    if ($index -lt 0) {
+        if ($Direction -eq 'prev') { return $names[$names.Count - 1] }
+        return $names[0]
+    }
+    if ($Direction -eq 'next') { return $names[($index + 1) % $names.Count] }
+    return $names[($index - 1 + $names.Count) % $names.Count]
+}

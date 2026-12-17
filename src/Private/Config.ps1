@@ -236,3 +236,37 @@ function Set-ZetaConfigValue {
     Save-ZetaConfig -Config $config
     return $Value
 }
+
+function Get-ZetaConfigValue {
+    <#
+    .SYNOPSIS
+        Read a dotted config key from an effective config; $null when missing.
+    #>
+    param(
+        [hashtable]$Config,
+        [Parameter(Mandatory)][string]$Key
+    )
+
+    $cursor = $Config
+    foreach ($segment in ($Key -split '\.')) {
+        if ($cursor -is [hashtable] -and $cursor.ContainsKey($segment)) { $cursor = $cursor[$segment] }
+        else { return $null }
+    }
+    return $cursor
+}
+
+function ConvertTo-ZetaConfigScalar {
+    <#
+    .SYNOPSIS
+        Parse a command-line value into bool, int or string for `zeta config set`.
+    #>
+    param([AllowNull()][string]$Text)
+
+    if ($null -eq $Text) { return '' }
+    $trimmed = $Text.Trim()
+    if ($trimmed -eq 'true') { return $true }
+    if ($trimmed -eq 'false') { return $false }
+    $number = 0
+    if ([int]::TryParse($trimmed, [ref]$number)) { return $number }
+    return $trimmed
+}

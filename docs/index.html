@@ -62,13 +62,14 @@
       still works. Nothing is replaced.</p>
     <div class="badges">
       <span>PowerShell 5.1 and 7</span>
+      <span>v1.1</span>
       <span>Windows</span>
       <span>6 themes</span>
       <span>10 plugins</span>
       <span>MIT</span>
     </div>
 
-    <div class="terminal"><span class="d">╭─</span>  ▸ ~/dev/zeta  <span class="g">⎇ feat/terminal +2 ~1 ?3</span>              <span class="r">⏱ 1.24s  14:03</span>
+    <div class="terminal"><span class="d">╭─</span> ▸ ~/dev/zeta  <span class="g">◆ feat/terminal ↑1 +2 ~1 ?3</span>              <span class="r">◴ 1.24s 14:03</span>
 <span class="d">╰─❯</span> zeta theme set tokyo-night
 Theme: tokyo-night</div>
   </header>
@@ -82,6 +83,8 @@ Theme: tokyo-night</div>
       <div class="card"><h3>Three completion modes</h3><p>Tab cycles inline, opens a menu, or adds history predictions. Shift+Tab always has the other style.</p></div>
       <div class="card"><h3>Git Bash in the same window</h3><p><code>zeta shell bash</code> starts bash here and returns you to the directory bash ended in.</p></div>
       <div class="card"><h3>A theme editor</h3><p><code>zeta theme edit</code> opens a local page. Change a colour, save, and both prompts update without a restart.</p></div>
+      <div class="card"><h3>Polished defaults</h3><p>UTF-8 glyphs switch on automatically in Windows Terminal. The plain fallback has no <code>+-</code> art, home is one <code>~</code>, and git colour shows clean, dirty or conflict.</p></div>
+      <div class="card"><h3>More commands</h3><p><code>zeta theme next</code> / <code>prev</code>, <code>zeta config get</code> / <code>set</code>, <code>zeta segments</code>, and Tab completion for every <code>zeta</code> command.</p></div>
     </div>
   </section>
 
@@ -92,13 +95,14 @@ Theme: tokyo-night</div>
       no repository in the folder:</p>
     <table>
       <tr><th>Host</th><th>Mode</th><th>P50</th><th>P95</th></tr>
-      <tr><td>Windows PowerShell 5.1</td><td>async</td><td><strong>4.48 ms</strong></td><td>8.16 ms</td></tr>
-      <tr><td>Windows PowerShell 5.1</td><td>blocking</td><td>17.38 ms</td><td>21.49 ms</td></tr>
-      <tr><td>PowerShell 7.6</td><td>async</td><td><strong>2.05 ms</strong></td><td>4.18 ms</td></tr>
-      <tr><td>PowerShell 7.6</td><td>blocking</td><td>16.22 ms</td><td>23.15 ms</td></tr>
+      <tr><td>Windows PowerShell 5.1</td><td>async</td><td><strong>5.50 ms</strong></td><td>10.88 ms</td></tr>
+      <tr><td>Windows PowerShell 5.1</td><td>blocking</td><td>14.61 ms</td><td>49.50 ms</td></tr>
+      <tr><td>PowerShell 7.6.11</td><td>async</td><td><strong>3.38 ms</strong></td><td>7.03 ms</td></tr>
+      <tr><td>PowerShell 7.6.11</td><td>blocking</td><td>11.73 ms</td><td>22.45 ms</td></tr>
     </table>
-    <p class="note">Startup to the first prompt: 661 ms on PowerShell 7, about 1.1 s on 5.1.
-      That is the honest weak point, and <code>docs/MEASURED.md</code> says why.</p>
+    <p class="note">Measured on 2026-12-17 with the installed 1.1.0 module. Startup to the first
+      prompt (1.0.0 measurement): 661 ms on PowerShell 7, about 1.1 s on 5.1. That is the
+      honest weak point, and <code>docs/MEASURED.md</code> says why.</p>
   </section>
 
   <section>
@@ -115,6 +119,9 @@ cd zeta
     <h2>Daily use</h2>
     <pre>zeta theme list          # 6 themes
 zeta theme set nord      # save and apply
+zeta theme next          # next theme (prev goes back)
+zeta config get prompt.duration
+zeta segments            # 20 segments, with descriptions
 zeta theme edit          # open the colour editor
 zeta plugin add docker
 zeta completion menu     # Tab opens the dropdown

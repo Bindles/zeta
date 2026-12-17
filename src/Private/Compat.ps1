@@ -125,12 +125,14 @@ function Get-ZetaGlyph {
             arrow = [string][char]0x2192; star = [string][char]0x2022
         }
         ascii   = @{
-            corner = '+'; cornerEnd = '+'; prompt = '>'; dash = '-'
+            # No box-drawing art: a legacy console gets a clean, plain shape
+            # (dir + git on line one, a single '>' prompt on line two).
+            corner = ''; cornerEnd = ''; prompt = '>'; dash = ''
             separator = '>'; thin = '-'; pipe = '|'
             branch = 'git'; plus = '+'; modified = '~'
             untracked = '?'; conflict = '!'; ahead = '^'; behind = 'v'
             clock = '@'; timer = 't'; bolt = '!'
-            folder = '>'; home = '~'; lock = '#'
+            folder = ''; home = ''; lock = '#'
             node = 'N'; python = 'P'; rust = 'R'
             dotnet = 'N'; go = 'G'; docker = 'D'
             kube = 'K'; cloud = 'C'; battery = 'B'
@@ -313,6 +315,33 @@ public static extern bool SetConsoleMode(IntPtr hConsoleHandle, uint dwMode);
         if (($mode -band $enableVt) -eq $enableVt) { $script:ZetaVtEnabled = $true; return $true }
         $script:ZetaVtEnabled = [Zeta.ConsoleMode]::SetConsoleMode($handle, ($mode -bor $enableVt))
         return $script:ZetaVtEnabled
+    }
+    catch { return $false }
+}
+
+function Enable-ZetaUtf8Output {
+    <#
+    .SYNOPSIS
+        Switch console output to UTF-8 inside terminals that can show Unicode text.
+
+    .DESCRIPTION
+        Windows PowerShell 5.1 starts in the OEM code page (437) even inside Windows Terminal.
+        Box-drawing glyphs then fail the UTF-8 check and the prompt falls back to ASCII art.
+        Modern terminal hosts speak UTF-8, so set the output encoding once at start-up.
+        Redirected output keeps its current encoding.
+    #>
+    param([switch]$Force)
+
+    if (-not $script:ZetaIsWindows -and -not $Force) { return $true }
+    $modern = [bool]($env:WT_SESSION -or $env:TERM_PROGRAM -or $env:ZETA_UTF8 -eq '1')
+    if (-not $modern -and -not $Force) { return $false }
+    try {
+        $current = [Console]::OutputEncoding
+        if ($current -and $current.CodePage -eq 65001) { return $true }
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        [Console]::OutputEncoding = $utf8
+        $global:OutputEncoding = $utf8
+        return $true
     }
     catch { return $false }
 }
