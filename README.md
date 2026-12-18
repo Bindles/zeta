@@ -5,6 +5,8 @@
 
 **The futuristic shell layer for PowerShell — v2.1.2 "NOVA".**
 
+[Website](https://bindles.github.io/zeta/) · [Releases](https://github.com/Bindles/zeta/releases) · [Changelog](CHANGELOG.md) · [Blog](docs/BLOG.md)
+
 Zeta is a themeable, plugin-driven prompt and shell framework for Windows PowerShell 5.1 and
 PowerShell 7. It keeps every PowerShell semantic intact — every cmdlet, module, and .NET type
 still works — and adds a deep-space prompt, terminal protocols, a live command deck, plugins,
