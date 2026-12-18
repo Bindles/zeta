@@ -402,6 +402,10 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 | [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and pull request rules. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

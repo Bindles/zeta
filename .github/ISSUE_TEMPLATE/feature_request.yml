@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest an improvement or new capability for Zeta.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard to do today, and who does it affect?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the change and how it should behave.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What other solutions did you consider?
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Prompt or segments
+        - Themes or colours
+        - Bash runtime
+        - Plugins or commands
+        - Rust sensor
+        - Packaging or install
+        - Documentation or site
+        - Other
+    validations:
+      required: true
