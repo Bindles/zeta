@@ -188,6 +188,52 @@ function Resolve-ZetaColor {
     return $null
 }
 
+function Get-ZetaSegmentAppearance {
+    <#
+    .SYNOPSIS
+        Resolve one prompt entry (style, fg, bg, gradient) against a theme.
+    .DESCRIPTION
+        Shared by the PowerShell segment builder and the Bash theme compiler, so a theme entry
+        means the same thing in both shells. DefaultForeground is used when the entry pins no
+        colour; FgPinned tells Bash whether the shell should apply a tone fallback.
+    #>
+    param(
+        [hashtable]$Entry = @{},
+        [hashtable]$Theme,
+        [string]$DefaultForeground = '#ffffff'
+    )
+
+    $style = 'plain'
+    if ($Entry.ContainsKey('style') -and $Entry.style) { $style = [string]$Entry.style }
+
+    $fg = $DefaultForeground
+    $fgPinned = $false
+    if ($Entry.ContainsKey('fg') -and $Entry.fg) {
+        $resolved = Resolve-ZetaColor -Value ([string]$Entry.fg) -Theme $Theme
+        if ($resolved) { $fg = $resolved; $fgPinned = $true }
+    }
+
+    $bg = $null
+    if ($Entry.ContainsKey('bg') -and $Entry.bg) { $bg = Resolve-ZetaColor -Value ([string]$Entry.bg) -Theme $Theme }
+
+    $gradient = @()
+    if ($Entry.ContainsKey('gradient') -and $Entry.gradient) {
+        foreach ($stop in @($Entry.gradient)) {
+            $resolvedStop = Resolve-ZetaColor -Value ([string]$stop) -Theme $Theme
+            if ($resolvedStop) { $gradient += $resolvedStop }
+        }
+    }
+    if (-not $bg -and $gradient.Count -ge 1) { $bg = $gradient[0] }
+
+    return @{
+        Style    = $style
+        Fg       = $fg
+        FgPinned = $fgPinned
+        Bg       = $bg
+        Gradient = @($gradient)
+    }
+}
+
 function Get-ZetaXtermPalette {
     # 0-15 basic, 16-231 6x6x6 cube, 232-255 greyscale - the standard xterm-256 table.
     if ($null -ne $script:ZetaXtermPalette) { return $script:ZetaXtermPalette }
@@ -505,6 +551,51 @@ function Get-ZetaThemeContrastReport {
     }
 }
 
+function ConvertTo-ZetaGradientStops {
+    <#
+    .SYNOPSIS
+        Parse gradient colour stops once into RGB triplets.
+    #>
+    param([AllowNull()][string[]]$Colors = @())
+
+    $stops = New-Object System.Collections.ArrayList
+    foreach ($color in @($Colors)) {
+        if (-not $color) { continue }
+        $rgb = ConvertFrom-ZetaHex ([string]$color)
+        if ($rgb) { [void]$stops.Add($rgb) }
+    }
+    return $stops.ToArray()
+}
+
+function Get-ZetaGradientRgb {
+    <#
+    .SYNOPSIS
+        Interpolate parsed gradient stops at a fraction from 0 to 1. One implementation for
+        hex lookup, gradient text and gradient pills.
+    #>
+    param(
+        [object[]]$Stops = @(),
+        [double]$Fraction = 0
+    )
+
+    if ($Stops.Count -eq 0) { return @(255, 255, 255) }
+    if ($Stops.Count -eq 1) { return $Stops[0] }
+    if ($Fraction -lt 0) { $Fraction = 0 }
+    if ($Fraction -gt 1) { $Fraction = 1 }
+    $segments = $Stops.Count - 1
+    $scaled = $Fraction * $segments
+    $index = [int][Math]::Floor($scaled)
+    if ($index -ge $segments) { $index = $segments - 1 }
+    $local = $scaled - $index
+    $a = $Stops[$index]
+    $b = $Stops[$index + 1]
+    return @(
+        [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local)),
+        [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local)),
+        [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+    )
+}
+
 function Get-ZetaGradientColor {
     <#
     .SYNOPSIS
@@ -515,23 +606,10 @@ function Get-ZetaGradientColor {
         [double]$Fraction = 0
     )
 
-    $parsed = @()
-    foreach ($color in $Colors) { $parsed += , (ConvertFrom-ZetaHex $color) }
-    $stops = @($parsed | Where-Object { $null -ne $_ })
+    $stops = @(ConvertTo-ZetaGradientStops -Colors $Colors)
     if ($stops.Count -eq 0) { return '#ffffff' }
-    if ($stops.Count -eq 1) { return $Colors[0].ToLowerInvariant() }
-    if ($Fraction -lt 0) { $Fraction = 0 }
-    if ($Fraction -gt 1) { $Fraction = 1 }
-    $segments = $stops.Count - 1
-    $scaled = $Fraction * $segments
-    $index = [Math]::Min($segments - 1, [int][Math]::Floor($scaled))
-    $local = $scaled - $index
-    $a = $stops[$index]
-    $b = $stops[$index + 1]
-    $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
-    $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
-    $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
-    return ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl)
+    $rgb = Get-ZetaGradientRgb -Stops $stops -Fraction $Fraction
+    return ('#{0:x2}{1:x2}{2:x2}' -f $rgb[0], $rgb[1], $rgb[2])
 }
 
 function ConvertTo-ZetaGradientText {
@@ -545,33 +623,24 @@ function ConvertTo-ZetaGradientText {
         [string]$Mode = 'truecolor'
     )
 
-        if (-not $Text) { return '' }
+    if (-not $Text) { return '' }
     if ($Mode -eq 'none' -or -not $Colors -or $Colors.Count -eq 0) { return $Text }
-    # Parse stops once: calling Get-ZetaGradientColor per character spent 80-220 ms per render.
-    $stops = @()
-    foreach ($color in $Colors) { $rgb = ConvertFrom-ZetaHex $color; if ($rgb) { $stops += , $rgb } }
+    # Parse stops once: interpolating per character from hex strings spent 80-220 ms per render.
+    $stops = @(ConvertTo-ZetaGradientStops -Colors $Colors)
     if ($stops.Count -eq 0) { return $Text }
     $esc = $script:ZetaEsc
     $sb = New-Object System.Text.StringBuilder
     $length = $Text.Length
-    $segments = [Math]::Max(1, $stops.Count - 1)
     $denominator = [Math]::Max(1, $length - 1)
     for ($i = 0; $i -lt $length; $i++) {
         $ch = $Text[$i]
         if ([char]::IsWhiteSpace($ch)) { [void]$sb.Append($ch); continue }
-        $scaled = ($i / $denominator) * $segments
-        $idx = [int][Math]::Floor($scaled)
-        if ($idx -ge $segments) { $idx = $segments - 1 }
-        $local = $scaled - $idx
-        $a = $stops[$idx]; $b = $stops[$idx + 1]
-        $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
-        $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
-        $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+        $rgb = Get-ZetaGradientRgb -Stops $stops -Fraction ($i / $denominator)
         if ($Mode -eq 'truecolor') {
-            [void]$sb.Append(("{0}[38;2;{1};{2};{3}m" -f $esc, $r, $g, $bl))
+            [void]$sb.Append(("{0}[38;2;{1};{2};{3}m" -f $esc, $rgb[0], $rgb[1], $rgb[2]))
         }
         else {
-            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl) -Mode $Mode))
+            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $rgb[0], $rgb[1], $rgb[2]) -Mode $Mode))
         }
         [void]$sb.Append($ch)
     }
@@ -594,33 +663,25 @@ function ConvertTo-ZetaGradientBackground {
     )
 
     if (-not $Text) { return '' }
-    if ($Mode -eq 'none' -or -not $Colors -or $Colors.Count -lt 2) {
-        return (ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode) + $(if ($Bold) { $script:ZetaEsc + '[1m' } else { '' }) + $Text
+    $boldPart = ''
+    if ($Bold) { $boldPart = $script:ZetaEsc + '[1m' }
+    $stops = @(ConvertTo-ZetaGradientStops -Colors $Colors)
+    if ($Mode -eq 'none' -or $stops.Count -lt 2) {
+        return (ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode) + $boldPart + $Text
     }
-    $stops = @()
-    foreach ($color in $Colors) { $rgb = ConvertFrom-ZetaHex $color; if ($rgb) { $stops += , $rgb } }
-    if ($stops.Count -lt 2) { return (ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode) + $Text }
     $esc = $script:ZetaEsc
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.Append((ConvertTo-ZetaAnsi -Hex $Foreground -Mode $Mode))
-    if ($Bold) { [void]$sb.Append($esc + '[1m') }
+    if ($Bold) { [void]$sb.Append($boldPart) }
     $length = $Text.Length
-    $segments = $stops.Count - 1
     $denominator = [Math]::Max(1, $length - 1)
     for ($i = 0; $i -lt $length; $i++) {
-        $scaled = ($i / $denominator) * $segments
-        $idx = [int][Math]::Floor($scaled)
-        if ($idx -ge $segments) { $idx = $segments - 1 }
-        $local = $scaled - $idx
-        $a = $stops[$idx]; $b = $stops[$idx + 1]
-        $r = [int][Math]::Round($a[0] + (($b[0] - $a[0]) * $local))
-        $g = [int][Math]::Round($a[1] + (($b[1] - $a[1]) * $local))
-        $bl = [int][Math]::Round($a[2] + (($b[2] - $a[2]) * $local))
+        $rgb = Get-ZetaGradientRgb -Stops $stops -Fraction ($i / $denominator)
         if ($Mode -eq 'truecolor') {
-            [void]$sb.Append(("{0}[48;2;{1};{2};{3}m" -f $esc, $r, $g, $bl))
+            [void]$sb.Append(("{0}[48;2;{1};{2};{3}m" -f $esc, $rgb[0], $rgb[1], $rgb[2]))
         }
         else {
-            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $r, $g, $bl) -Background -Mode $Mode))
+            [void]$sb.Append((ConvertTo-ZetaAnsi -Hex ('#{0:x2}{1:x2}{2:x2}' -f $rgb[0], $rgb[1], $rgb[2]) -Background -Mode $Mode))
         }
         [void]$sb.Append($Text[$i])
     }

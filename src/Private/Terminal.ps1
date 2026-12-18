@@ -3,9 +3,12 @@
 function Get-ZetaTerminalScheme {
     param([Parameter(Mandatory)][hashtable]$Theme)
 
-    $palette = $Theme.palette
+    $schemeName = "Zeta $($Theme.name)"
+    if ($Theme.ContainsKey('terminal') -and $Theme.terminal -is [hashtable] -and $Theme.terminal.ContainsKey('name') -and $Theme.terminal.name) {
+        $schemeName = [string]$Theme.terminal.name
+    }
     $scheme = @{
-        name                = "Zeta $($Theme.name)"
+        name                = $schemeName
         background          = (Get-ZetaPaletteValue -Theme $Theme -Key 'bg' -Default '#111318')
         foreground          = (Get-ZetaPaletteValue -Theme $Theme -Key 'text' -Default '#e6e9ef')
         cursorColor         = (Get-ZetaPaletteValue -Theme $Theme -Key 'accent' -Default '#7aa2f7')
@@ -72,8 +75,10 @@ function Write-ZetaTerminalFragment {
         autoMarkPrompts   = $true
         showMarksOnScrollbar = $true
     }
+    $fontSize = 11
+    if ([int]$config.terminal.fontSize -gt 0) { $fontSize = [int]$config.terminal.fontSize }
     if ($FontFace) {
-        $profile.font = @{ face = $FontFace; size = 11 }
+        $profile.font = @{ face = $FontFace; size = $fontSize }
     }
 
     $fragment = @{

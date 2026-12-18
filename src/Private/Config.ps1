@@ -9,10 +9,8 @@ $script:ZetaDefaults = @{
         duration   = $true
         exitCode   = $true
         rightAlign = $true
-        transient  = $false
         width      = 0        # 0 = auto-detect
         title      = $true    # set the terminal tab title
-        spacer     = $true
         notifyThresholdMs = 10000   # notify after a command runs at least this long
     }
     cache   = @{
@@ -27,7 +25,6 @@ $script:ZetaDefaults = @{
         aliases           = $true
         historySearch     = $true
         completion        = 'tab'   # tab | menu | predictive
-        autoUpdateCheck   = $false
         shellIntegration  = $true   # OSC 133 marks, OSC 7/9;9 cwd, OSC 9;4 progress
         notifications     = $true   # OSC 777 notification after long commands
         hyperlinks        = $true   # OSC 8 clickable directory
@@ -68,10 +65,8 @@ $script:ZetaConfigKeyMeta = @{
     'prompt.duration' = @{ Description = 'show last command time' }
     'prompt.exitCode' = @{ Description = 'show failed exit status in the prompt' }
     'prompt.rightAlign' = @{ Description = 'right-hand prompt segments' }
-    'prompt.transient' = @{ Description = 'hide finished prompts when the next draws' }
     'prompt.width' = @{ Description = 'prompt width in cells (0 = auto)' }
     'prompt.title' = @{ Description = 'set the terminal tab title' }
-    'prompt.spacer' = @{ Description = 'blank spacer line above the prompt' }
     'prompt.notifyThresholdMs' = @{ Description = 'notify after commands this long' }
     'cache.git' = @{ Description = 'git sensor cache in ms' }
     'cache.langs' = @{ Description = 'language sensor cache in ms' }
@@ -89,7 +84,6 @@ $script:ZetaConfigKeyMeta = @{
             predictive = 'menu plus inline predictions'
         }
     }
-    'features.autoUpdateCheck' = @{ Description = 'check for updates on shell start' }
     'features.shellIntegration' = @{ Description = 'OSC 133 marks, cwd, progress' }
     'features.notifications' = @{ Description = 'OSC 777 long-command notify' }
     'features.hyperlinks' = @{ Description = 'OSC 8 clickable directory' }

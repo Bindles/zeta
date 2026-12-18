@@ -3,7 +3,7 @@
 [![CI](https://github.com/Bindles/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bindles/zeta/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Bindles/zeta?label=release)](https://github.com/Bindles/zeta/releases/latest)
 
-**The futuristic shell layer for PowerShell — v2.0.0 "NOVA".**
+**The futuristic shell layer for PowerShell — v2.1.0 "NOVA".**
 
 Zeta is a themeable, plugin-driven prompt and shell framework for Windows PowerShell 5.1 and
 PowerShell 7. It keeps every PowerShell semantic intact — every cmdlet, module, and .NET type
@@ -73,7 +73,7 @@ Initialize-Zeta
 
 | Feature | What it does |
 |---|---|
-| **`nova` theme (new default)** | Deep-space palette, gradient directory pill (ion cyan → violet → plasma magenta), git pill, `duration`, `battery`, `date` and `clock`. 7 themes total. |
+| **`nova` theme (new default)** | Deep-space palette, gradient directory pill (ion cyan → violet → plasma magenta), git pill, `duration`, `battery`, `date` and `clock`. 8 themes total, including the light `polar` theme. |
 | **Gradient renderer** | Multi-stop foreground gradients and per-character background gradients in truecolor, with 256/16-colour quantisation. |
 | **Shell integration** | OSC 133 `A`/`B`/`C`/`D` semantic prompt marks, OSC 7 + OSC 9;9 cwd reporting, OSC 9;4 tab/taskbar progress (spinner while a command runs, clear on the next prompt), OSC 8 clickable directory link, and OSC 777 desktop notification for commands longer than 10 s. |
 | **CTA-2048 prompt marks** | The Windows Terminal fragment now sets `autoMarkPrompts` and `showMarksOnScrollbar`, so shell integration marks show in the scrollbar. |
@@ -86,6 +86,10 @@ All terminal sequences are optional: a terminal that does not understand a seque
 and every feature can be turned off in `config.json` or with `ZETA_SHELL_INTEGRATION=0`.
 Gradient pills render per character in both PowerShell and Git Bash, in truecolor and with
 256/16-colour quantisation.
+
+**2.1.0 polish:** a light `polar` theme, gradient directory pills on every shipped theme, a
+gradient rule and sparkline in `zeta dash` and the banner, colour swatches in
+`zeta theme preview`, and theme-driven Windows Terminal scheme names and font size.
 
 ### Old version snapshot
 
@@ -102,7 +106,7 @@ zeta dash watch                  # live refreshing dashboard
 zeta dash json                   # machine-readable telemetry
 zeta nova                        # apply the flagship NOVA mode and profile
 zeta banner                      # print the NOVA banner
-zeta theme list                  # 7 shipped themes
+zeta theme list                  # 8 shipped themes
 zeta theme set tokyo-night       # persists to config.json
 zeta theme next                  # next theme (zeta theme prev goes back)
 zeta config get prompt.duration  # read one setting
@@ -120,7 +124,7 @@ zeta update                      # git pull + reinstall (refuses on a dirty tree
 
 | | |
 |---|---|
-| **7 themes** | `nova` (default), `zeta`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `synthwave` |
+| **8 themes** | `nova` (default), `polar` (light), `zeta`, `tokyo-night`, `catppuccin-mocha`, `nord`, `gruvbox-dark`, `synthwave` |
 | **20 segments** | dir, git, langs, duration, clock, exit status, kube, aws, docker, venv, battery, jobs, elevated, history, host, date… |
 | **10 plugins** | core (`take`, `up`, `extract`), git, z, history, docker, dotnet, python, clip, dirhistory, fetch |
 | **`z` jump** | frecency index: `z part-of-path`, `z -l`, `z -` — **same index in PowerShell and bash** |
@@ -259,8 +263,8 @@ cwd token. This checks each one and names the broken link instead of leaving you
 
 ### Themes
 
-`nova` (default, deep-space HUD) · `zeta` (house theme, indigo/cyan) · `tokyo-night` ·
-`catppuccin-mocha` · `nord` · `gruvbox-dark` · `synthwave`
+`nova` (default, deep-space HUD) · `polar` (light, arctic daylight) · `zeta` (house theme,
+indigo/cyan) · `tokyo-night` · `catppuccin-mocha` · `nord` · `gruvbox-dark` · `synthwave`
 
 Theme JSON controls the palette and the layout independently, so re-colouring never means
 editing layout, and layout changes never mean touching colours.
@@ -317,7 +321,7 @@ what you change). Environment overrides always win: `ZETA_THEME`, `ZETA_GLYPHS`,
 {
   "theme": "nova",
   "plugins": ["core", "git", "z", "history"],
-  "prompt": { "duration": true, "rightAlign": true, "transient": false, "notifyThresholdMs": 10000 },
+  "prompt": { "duration": true, "rightAlign": true, "notifyThresholdMs": 10000 },
   "features": { "shellIntegration": true, "notifications": true, "hyperlinks": true, "banner": true },
   "cache":  { "git": 2000, "langs": 60000 }
 }
@@ -356,7 +360,7 @@ Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 85 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 86 checks, no Pester needed, runs on 5.1 and 7
 .\package.ps1            # zip + nupkg + staging tree + checksums + bootstrap installer
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
@@ -368,7 +372,7 @@ src/Zeta.psd1, Zeta.psm1
 src/Private/   Compat Config Theme ShellIntegration Render Cache Sensors Segments Bash Studio Nova Prompt Plugins Terminal
 src/Public/    Initialize-Zeta, Nova commands, theme/plugin/diagnostics/lifecycle commands, zeta dispatcher
 src/Plugins/   10 plugins
-src/Themes/    7 JSON themes + nova-logo.txt
+src/Themes/    8 JSON themes + nova-logo.txt
 src/Shell/     bash runtime
 crates/zeta-core/  Rust sensor (std only)
 package.ps1, install.ps1, .github/workflows/ci.yml, release.yml
@@ -387,12 +391,12 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 
 | File | What is in it |
 |---|---|
-| [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.0.0 NOVA and earlier |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.1.0 NOVA and earlier |
 | [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 85 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 86 checks, no Pester needed |
 | [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 

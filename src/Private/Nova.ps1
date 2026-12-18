@@ -1,5 +1,5 @@
 # NOVA mode: the futuristic layer on top of Zeta.
-#   - a compact neon startup banner
+#   - a compact neon startup banner with a gradient rule
 #   - `zeta dash`: an orbital command deck with live telemetry and a latency sparkline
 # This file is ASCII-only on purpose: Windows PowerShell 5.1 reads BOM-less scripts in the
 # OEM code page. Non-ASCII glyphs come from [char] codes or the UTF-8 nova-logo.txt file.
@@ -10,6 +10,8 @@ $script:ZetaHudTriangle = [string][char]0x25B8
 $script:ZetaHudLambda = [string][char]0x03BB
 $script:ZetaHudDiamond = [string][char]0x25C8
 $script:ZetaHudEllipsis = [string][char]0x2026
+$script:ZetaHudHeavy = [string][char]0x2501
+$script:ZetaHudSpinner = @([string][char]0x25D0, [string][char]0x25D3, [string][char]0x25D1, [string][char]0x25D2)
 
 function Get-ZetaNovaLogo {
     $path = Join-Path (Join-Path $script:ModuleRoot 'Themes') 'nova-logo.txt'
@@ -34,6 +36,28 @@ function Format-ZetaHudText {
     return ((ConvertTo-ZetaAnsi -Hex $Color -Mode $Mode) + $Text + $script:ZetaEsc + '[0m')
 }
 
+function Format-ZetaHudRule {
+    <#
+    .SYNOPSIS
+        Full-width horizontal rule painted with the theme gradient (plain in none/ascii mode).
+    #>
+    param(
+        [int]$Width = 88,
+        [hashtable]$Theme,
+        [string]$Mode = 'truecolor',
+        [switch]$Ascii
+    )
+    if ($Width -lt 1) { return '' }
+    $glyph = $script:ZetaHudHeavy
+    if ($Ascii) { $glyph = '-' }
+    $rule = $glyph * $Width
+    if ($Mode -eq 'none' -or -not $Theme) { return $rule }
+    $accent = Get-ZetaPaletteValue -Theme $Theme -Key 'accent'
+    $info = Get-ZetaPaletteValue -Theme $Theme -Key 'info'
+    $magenta = Get-ZetaPaletteValue -Theme $Theme -Key 'magenta'
+    return (ConvertTo-ZetaGradientText -Text $rule -Colors @($accent, $info, $magenta) -Mode $Mode)
+}
+
 function Get-ZetaSparkline {
     param(
         [double[]]$Values = @(),
@@ -55,8 +79,12 @@ function Get-ZetaSparkline {
 }
 
 function Get-ZetaDashboardData {
-    $config = Get-ZetaConfig -Refresh
-    $theme = Import-ZetaTheme -Name $config.theme
+    param(
+        [hashtable]$Config,
+        [hashtable]$Theme
+    )
+    if (-not $Config) { $Config = Get-ZetaConfig -Refresh }
+    if (-not $Theme) { $Theme = Import-ZetaTheme -Name $Config.theme }
     $path = (Get-Location).Path
     $git = $null
     try { $git = Get-ZetaSensorGit -Arguments @{ Path = $path } } catch { }
@@ -83,22 +111,10 @@ function Get-ZetaDashboardData {
     $history = @()
     try { $history = @(Get-ZetaRenderHistory) } catch { }
     $renderInfo = Get-ZetaPromptRenderInfo
-    $gitState = 'no repo'
-    $gitTone = 'muted'
-    if ($git -and $git.Repo -and $git.Branch) {
-        $parts = @()
-        if ($git.Ahead -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'ahead'), $git.Ahead) }
-        if ($git.Behind -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'behind'), $git.Behind) }
-        if ($git.Staged -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'plus'), $git.Staged) }
-        if ($git.Modified -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'modified'), $git.Modified) }
-        if ($git.Untracked -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'untracked'), $git.Untracked) }
-        if ($git.Conflict -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'conflict'), $git.Conflict) }
-        $gitState = ('{0} {1}' -f (Get-ZetaGlyph 'branch'), [string]$git.Branch).Trim()
-        if ($parts.Count -gt 0) { $gitState += ' ' + ($parts -join ' ') }
-        if ($git.Conflict -gt 0) { $gitTone = 'err' }
-        elseif ($git.Clean) { $gitTone = 'ok' }
-        else { $gitTone = 'warn' }
-    }
+    $gitSummary = Get-ZetaGitSummary -Git $git
+    $gitState = [string]$gitSummary.Text
+    if (-not $gitState) { $gitState = 'no repo' }
+    $gitTone = [string]$gitSummary.Tone
     $langParts = @()
     foreach ($lang in $langs) {
         if (-not $lang) { continue }
@@ -120,7 +136,7 @@ function Get-ZetaDashboardData {
 
     return [pscustomobject]@{
         Version        = $script:ZetaVersion
-        Theme          = [string]$theme.name
+        Theme          = [string]$Theme.name
         Host           = [System.Environment]::MachineName
         User           = [string]$user
         PowerShell     = $PSVersionTable.PSVersion.ToString()
@@ -135,17 +151,20 @@ function Get-ZetaDashboardData {
         Sensor         = $(if ($core) { Split-Path -Leaf $core } else { 'PowerShell fallback' })
         SensorVersion  = $sensorVersion
         Worker         = $(if ($renderInfo.Async) { 'online' } else { 'sync mode' })
+        Cache          = [int]$renderInfo.Cache
+        BootMs         = [double]$renderInfo.BootMs
         Plugins        = $plugins.Count
         PluginNames    = ($plugins -join ', ')
         Glyphs         = (Get-ZetaGlyphTier)
         ColorMode      = (Get-ZetaAnsiMode)
         RenderMs       = [double]$renderInfo.RenderMs
+        Clock          = (Get-Date).ToString('HH:mm')
         History        = @($history)
         Features       = [pscustomobject]@{
-            ShellIntegration = [bool]$config.features.shellIntegration
-            Notifications    = [bool]$config.features.notifications
-            Hyperlinks       = [bool]$config.features.hyperlinks
-            Banner           = [bool]$config.features.banner
+            ShellIntegration = [bool]$Config.features.shellIntegration
+            Notifications    = [bool]$Config.features.notifications
+            Hyperlinks       = [bool]$Config.features.hyperlinks
+            Banner           = [bool]$Config.features.banner
         }
     }
 }
@@ -198,11 +217,11 @@ function Get-ZetaHudRow {
 }
 
 function Get-ZetaDashboardText {
-    param([switch]$Plain)
+    param([switch]$Plain, [int]$Frame = -1)
 
-    $data = Get-ZetaDashboardData
     $config = Get-ZetaConfig
     $theme = Import-ZetaTheme -Name $config.theme
+    $data = Get-ZetaDashboardData -Config $config -Theme $theme
     $mode = Get-ZetaAnsiMode
     if ($Plain) { $mode = 'none' }
     $tier = Get-ZetaGlyphTier
@@ -240,11 +259,14 @@ function Get-ZetaDashboardText {
         if ($mode -eq 'none') { $lines.Add('  ' + $title) }
         else { $lines.Add('  ' + (ConvertTo-ZetaGradientText -Text $title -Colors @($accent, $info, $magenta) -Mode $mode)) }
     }
-    $subtitleLeft = ('ZETA // NOVA  {0}  ORBITAL COMMAND DECK' -f $dot)
-    $subtitleRight = ('v{0}  {1}  {2}' -f $data.Version, $dot, $data.Terminal)
+    $spin = ''
+    if ($Frame -ge 0 -and -not $ascii) { $spin = $script:ZetaHudSpinner[$Frame % $script:ZetaHudSpinner.Count] + ' ' }
+    $subtitleLeft = ('{0}ZETA // NOVA  {1}  ORBITAL COMMAND DECK' -f $spin, $dot)
+    $subtitleRight = ('v{0}  {1}  {2}  {1}  {3}' -f $data.Version, $dot, $data.Terminal, $data.Clock)
     $gap = $innerWidth - (Get-ZetaVisibleLength $subtitleLeft) - (Get-ZetaVisibleLength $subtitleRight)
     if ($gap -lt 1) { $gap = 1 }
     $lines.Add('  ' + (Format-ZetaHudText -Text $subtitleLeft -Color $accent -Mode $mode) + (' ' * $gap) + (Format-ZetaHudText -Text $subtitleRight -Color $muted -Mode $mode))
+    $lines.Add('  ' + (Format-ZetaHudRule -Width $innerWidth -Theme $theme -Mode $mode -Ascii:$ascii))
     $lines.Add('')
 
     # two-column telemetry
@@ -257,6 +279,7 @@ function Get-ZetaDashboardText {
         (Get-ZetaHudRow -Label 'psreadline' -Value $data.PSReadLine -ValueColor $text -Theme $theme -Mode $mode -MaxLength $maxValue)
         (Get-ZetaHudRow -Label 'theme' -Value $data.Theme -ValueColor $accent -Theme $theme -Mode $mode -MaxLength $maxValue)
         (Get-ZetaHudRow -Label 'render' -Value (('{0} {1} {2}' -f $data.Glyphs, $dot, $data.ColorMode)) -ValueColor $muted -Theme $theme -Mode $mode -MaxLength $maxValue)
+        (Get-ZetaHudRow -Label 'cache' -Value (('{0} keys {1} {2} ms boot' -f $data.Cache, $dot, [Math]::Round([double]$data.BootMs, 1))) -ValueColor $muted -Theme $theme -Mode $mode -MaxLength $maxValue)
         (Get-ZetaHudRow -Label 'banner' -Value $(if ($data.Features.Banner) { 'online' } else { 'off' }) -ValueColor $(if ($data.Features.Banner) { $ok } else { $muted }) -Theme $theme -Mode $mode -MaxLength $maxValue)
     )
     $gitColor = $muted
@@ -270,6 +293,7 @@ function Get-ZetaDashboardText {
         (Get-ZetaHudRow -Label 'worker' -Value $data.Worker -ValueColor $(if ($data.Worker -eq 'online') { $ok } else { $warn }) -Theme $theme -Mode $mode -MaxLength $maxValue)
         (Get-ZetaHudRow -Label 'plugins' -Value ([string]$data.Plugins) -ValueColor $text -Theme $theme -Mode $mode -MaxLength $maxValue)
         (Get-ZetaHudRow -Label 'features' -Value $featuresText -ValueColor $muted -Theme $theme -Mode $mode -MaxLength $maxValue)
+        (Get-ZetaHudRow -Label 'clock' -Value $data.Clock -ValueColor $accent -Theme $theme -Mode $mode -MaxLength $maxValue)
     )
     if ($ascii) {
         $headerLeft = Format-ZetaHudText -Text '> CORE' -Color $accent -Mode $mode
@@ -303,7 +327,11 @@ function Get-ZetaDashboardText {
         $last = $recent[$recent.Count - 1]
         $stats = ('last {0:N2} ms  {1}  avg {2:N2} ms  {3}  {4} samples' -f $last, $dot, $avg, $dot, $recent.Count)
     }
-    $pulseLine = (Format-ZetaHudText -Text 'LATENCY PULSE  ' -Color $accent -Mode $mode) + (Format-ZetaHudText -Text $spark -Color $info -Mode $mode) + (Format-ZetaHudText -Text ('  ' + $stats) -Color $muted -Mode $mode)
+    $sparkPart = $spark
+    if ($spark -and $mode -ne 'none' -and -not $ascii) {
+        $sparkPart = ConvertTo-ZetaGradientText -Text $spark -Colors @($info, $accent, $magenta) -Mode $mode
+    }
+    $pulseLine = (Format-ZetaHudText -Text 'LATENCY PULSE  ' -Color $accent -Mode $mode) + $sparkPart + (Format-ZetaHudText -Text ('  ' + $stats) -Color $muted -Mode $mode)
     foreach ($boxLine in (Format-ZetaHudBox -Title 'PULSE' -Lines @($pulseLine) -Width $innerWidth -Theme $theme -Mode $mode -Ascii:$ascii)) { $lines.Add($boxLine) }
     $lines.Add('')
 
@@ -327,8 +355,12 @@ function Get-ZetaBannerText {
     $muted = Get-ZetaPaletteValue -Theme $theme -Key 'muted'
     $title = ConvertTo-ZetaGradientText -Text ($script:ZetaHudDiamond + ' ZETA // NOVA') -Colors @($accent, $info, $magenta) -Mode $mode
     $line1 = '  ' + $title + '  ' + (Format-ZetaHudText -Text (('v{0}  {1}  orbital shell online' -f $script:ZetaVersion, $dot)) -Color $muted -Mode $mode)
-    $line2 = '  ' + (Format-ZetaHudText -Text ($script:ZetaHudLambda + ('  zeta dash  {0}  zeta nova  {0}  zeta theme edit  {0}  zeta help' -f $dot)) -Color $muted -Mode $mode)
-    return ($line1 + "`n" + $line2)
+    $ruleWidth = 44
+    $width = Get-ZetaPromptWidth
+    if ($width -gt 20) { $ruleWidth = [Math]::Max(20, [Math]::Min(56, $width - 4)) }
+    $rule = Format-ZetaHudRule -Width $ruleWidth -Theme $theme -Mode $mode
+    $line2 = '  ' + (Format-ZetaHudText -Text $script:ZetaHudLambda -Color $accent -Mode $mode) + (Format-ZetaHudText -Text ('  zeta dash  {0}  zeta nova  {0}  zeta theme edit  {0}  zeta help' -f $dot) -Color $muted -Mode $mode)
+    return ($line1 + "`n  " + $rule + "`n" + $line2)
 }
 
 function Show-ZetaNovaBanner {

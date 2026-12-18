@@ -1,0 +1,45 @@
+{
+  "name": "polar",
+  "meta": {
+    "variant": "light",
+    "blurb": "Arctic daylight: deep-ocean ink on snow, with glacier-blue gradient pills. A crisp light theme for bright rooms.",
+    "author": "Zeta"
+  },
+  "palette": {
+    "bg": "#f5f8ff",
+    "surface": "#e9effa",
+    "surface2": "#d8e3f5",
+    "text": "#10203a",
+    "muted": "#4a5d7e",
+    "accent": "#0b63ce",
+    "ok": "#0b7a48",
+    "warn": "#8a5600",
+    "err": "#c01d46",
+    "info": "#5a3fd6",
+    "magenta": "#a01a9c",
+    "cyan": "#0a6f8f"
+  },
+  "glyphs": {},
+  "prompt": {
+    "left": [
+      { "segment": "context", "style": "plain", "fg": "muted" },
+      { "segment": "dir", "style": "pill", "bg": "accent", "gradient": ["cyan", "accent", "info"], "fg": "bg", "bold": true },
+      { "segment": "git", "style": "pill", "bg": "surface2", "fg": "accent", "bold": true },
+      { "segment": "langs", "style": "plain", "fg": "info" },
+      { "segment": "kube", "style": "plain", "fg": "cyan" },
+      { "segment": "aws", "style": "plain", "fg": "warn" },
+      { "segment": "venv", "style": "plain", "fg": "ok" },
+      { "segment": "status", "style": "pill", "bg": "err", "fg": "bg", "bold": true }
+    ],
+    "right": [
+      { "segment": "duration", "style": "plain", "fg": "muted" },
+      { "segment": "battery", "style": "plain", "fg": "muted" },
+      { "segment": "date", "style": "plain", "fg": "muted" },
+      { "segment": "clock", "style": "plain", "fg": "accent", "bold": true }
+    ]
+  },
+  "terminal": {
+    "name": "Zeta Polar",
+    "opacity": 98
+  }
+}

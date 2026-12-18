@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 — NOVA polish
 
+- **New light theme `polar`:** an arctic daylight palette with deep-ocean ink and glacier-blue
+  gradient pills. There are now 8 shipped themes, and every shipped theme's directory pill
+  uses a palette gradient in truecolor, 256 and 16 colours, in PowerShell and Bash.
+- **Sharper HUD and banner:** `zeta dash` adds a gradient rule, a gradient latency sparkline,
+  cache/boot and clock telemetry, and a live spinner frame in `watch`; the startup banner adds
+  a gradient rule; `zeta theme preview` shows colour swatches next to each palette hex.
+- **Terminal fragment wiring:** the Windows Terminal colour scheme uses the theme's
+  `terminal.name` (`Zeta Tokyo Night`, `Zeta Polar`, ...) and the profile honours
+  `terminal.fontSize`.
+- **Simpler code:** one gradient stop/interpolation implementation feeds hex lookup, gradient
+  text and gradient pills; one segment-appearance resolver feeds PowerShell segments and the
+  Bash theme compiler; one git summary feeds the prompt and the HUD; the dashboard reads
+  config once per frame; Studio shares one JSON-body parser. Removed unused dead switches
+  (`prompt.transient`, `prompt.spacer`, `features.autoUpdateCheck`) and unreachable helpers.
+- **Tests:** `tests/Verify.ps1` now has 86 checks, adding gradient pills for every shipped
+  theme, the light `polar` theme, plain-mode dashboard output and terminal font-size wiring.
 - **Themes go deeper:** one resolved surface map now drives PSReadLine syntax, selection,
   continuation prompt, completion/prediction menus, PowerShell 7 `$PSStyle` formatting and
   file listings, Windows Terminal tab colour, and Bash continued prompts and palette exports.

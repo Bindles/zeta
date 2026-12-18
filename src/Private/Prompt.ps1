@@ -71,21 +71,6 @@ function Get-ZetaPromptCells {
     return $cells
 }
 
-function Format-ZetaTransientLine {
-    <#
-    .SYNOPSIS
-        Compact replacement for the previous prompt line (experimental).
-    #>
-    param([hashtable]$Theme, [hashtable]$State)
-
-    $mode = Get-ZetaAnsiMode
-    $arrow = Get-ZetaGlyph 'prompt'
-    $dir = Get-ZetaDisplayPath -Path $State.Path -MaxSegments 2 -Shorten
-    $accent = Get-ZetaToneColor -Theme $Theme -Tone 'accent'
-    if ($mode -eq 'none') { return "$arrow $dir" }
-    return ('{0}{1}{2} {3}{0}' -f ($script:ZetaEsc + '[0m'), (ConvertTo-ZetaAnsi -Hex $accent -Mode $mode), $arrow, $dir)
-}
-
 function Get-ZetaPromptSignature {
     <#
     .SYNOPSIS

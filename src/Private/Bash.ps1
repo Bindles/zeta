@@ -80,11 +80,10 @@ function Export-ZetaBashTheme {
     if (-not $ThemeName) { $ThemeName = $config.theme }
     $theme = Import-ZetaTheme -Name $ThemeName
     $surface = Get-ZetaThemeSurface -Theme $theme
-    $mode = Get-ZetaAnsiMode
-    $tier = Get-ZetaGlyphTier
     # Both shells render the same colour depth; 256/16 quantisation happens here so the bash
     # prompt matches the PowerShell prompt in every mode.
-    $bashMode = $mode
+    $mode = Get-ZetaAnsiMode
+    $tier = Get-ZetaGlyphTier
 
     if (-not $Path) {
         $Path = Get-ZetaBashThemePath
@@ -117,7 +116,7 @@ function Export-ZetaBashTheme {
     $lines.Add('')
     $lines.Add(('ZETA_THEME={0}' -f (ConvertTo-ZetaBashSingleQuoted $theme.name)))
     $lines.Add(('ZETA_GLYPHS={0}' -f (ConvertTo-ZetaBashSingleQuoted $tier)))
-    $lines.Add(('ZETA_COLOR={0}' -f (ConvertTo-ZetaBashSingleQuoted $bashMode)))
+    $lines.Add(('ZETA_COLOR={0}' -f (ConvertTo-ZetaBashSingleQuoted $mode)))
     $lines.Add(('ZETA_PALETTE_BG={0}' -f (ConvertTo-ZetaBashSingleQuoted $bg)))
     foreach ($paletteKey in @('surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')) {
         $paletteName = 'ZETA_PALETTE_' + $paletteKey.ToUpperInvariant()
@@ -130,12 +129,12 @@ function Export-ZetaBashTheme {
     # merges them into LS_COLORS and never replaces a colour the user already set.
     $compPrefixSgr = ''
     $compItemSgr = ''
-    if ($bashMode -ne 'none') {
-        $prefixAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPredictionSelected) -Mode $bashMode
+    if ($mode -ne 'none') {
+        $prefixAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPredictionSelected) -Mode $mode
         if ($prefixAnsi.Length -gt 3 -and $prefixAnsi[0] -eq [char]27 -and $prefixAnsi.EndsWith('m')) {
             $compPrefixSgr = $prefixAnsi.Substring(2, $prefixAnsi.Length - 3)
         }
-        $itemAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPrediction) -Mode $bashMode
+        $itemAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPrediction) -Mode $mode
         if ($itemAnsi.Length -gt 3 -and $itemAnsi[0] -eq [char]27 -and $itemAnsi.EndsWith('m')) {
             $compItemSgr = $itemAnsi.Substring(2, $itemAnsi.Length - 3)
         }
@@ -170,7 +169,7 @@ function Export-ZetaBashTheme {
     $resetLiteral = "`$'\e[0m'"
     $boldLiteral = "`$'\e[1m'"
     $dimLiteral = "`$'\e[2m'"
-    if ($bashMode -eq 'none') {
+    if ($mode -eq 'none') {
         $resetLiteral = "`$''"
         $boldLiteral = "`$''"
         $dimLiteral = "`$''"
@@ -178,15 +177,15 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_ANSI_RESET={0}' -f $resetLiteral))
     $lines.Add(('ZETA_ANSI_BOLD={0}' -f $boldLiteral))
     $lines.Add(('ZETA_ANSI_DIM={0}' -f $dimLiteral))
-    $lines.Add(('ZETA_ANSI_TEXT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $text -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_MUTED={0}' -f (Get-ZetaBashAnsiLiteral -Hex $muted -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_ACCENT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $accent -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_OK={0}' -f (Get-ZetaBashAnsiLiteral -Hex $ok -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_WARN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $warn -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_ERR={0}' -f (Get-ZetaBashAnsiLiteral -Hex $err -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_INFO={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.info -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_MAGENTA={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.magenta -Mode $bashMode)))
-    $lines.Add(('ZETA_ANSI_CYAN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.cyan -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_TEXT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $text -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_MUTED={0}' -f (Get-ZetaBashAnsiLiteral -Hex $muted -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_ACCENT={0}' -f (Get-ZetaBashAnsiLiteral -Hex $accent -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_OK={0}' -f (Get-ZetaBashAnsiLiteral -Hex $ok -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_WARN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $warn -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_ERR={0}' -f (Get-ZetaBashAnsiLiteral -Hex $err -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_INFO={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.info -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_MAGENTA={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.magenta -Mode $mode)))
+    $lines.Add(('ZETA_ANSI_CYAN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.cyan -Mode $mode)))
     $lines.Add('')
 
     $lines.Add(('ZETA_LEFT_SEGMENTS={0}' -f (ConvertTo-ZetaBashSingleQuoted ($leftIds -join ' '))))
@@ -196,35 +195,18 @@ function Export-ZetaBashTheme {
     foreach ($entry in @($theme.prompt.left) + @($theme.prompt.right)) {
         if (-not $entry -or -not $entry.segment) { continue }
         $id = [string]$entry.segment
-        $style = 'plain'
-        if ($entry.ContainsKey('style') -and $entry.style) { $style = [string]$entry.style }
-        $fgValue = $text
-        $fgPinned = $false
-        if ($entry.ContainsKey('fg') -and $entry.fg) {
-            $resolved = Resolve-ZetaColor -Value ([string]$entry.fg) -Theme $theme
-            if ($resolved) { $fgValue = $resolved; $fgPinned = $true }
-        }
-        $bgValue = $null
-        if ($entry.ContainsKey('bg') -and $entry.bg) { $bgValue = Resolve-ZetaColor -Value ([string]$entry.bg) -Theme $theme }
-        $gradientHex = @()
-        if ($entry.ContainsKey('gradient') -and $entry.gradient) {
-            foreach ($stop in @($entry.gradient)) {
-                $resolvedStop = Resolve-ZetaColor -Value ([string]$stop) -Theme $theme
-                if ($resolvedStop) { $gradientHex += $resolvedStop }
-            }
-        }
-        if (-not $bgValue -and $gradientHex.Count -ge 1) { $bgValue = $gradientHex[0] }
+        $appearance = Get-ZetaSegmentAppearance -Entry $entry -Theme $theme -DefaultForeground $text
         $gradientSpec = @()
-        foreach ($stopHex in $gradientHex) {
-            $rgb = ConvertFrom-ZetaHex $stopHex
+        foreach ($stopHex in @($appearance.Gradient)) {
+            $rgb = ConvertFrom-ZetaHex ([string]$stopHex)
             if ($rgb) { $gradientSpec += ('{0},{1},{2}' -f $rgb[0], $rgb[1], $rgb[2]) }
         }
 
-        $lines.Add(('ZETA_SEG_{0}_STYLE={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted $style)))
-        $lines.Add(('ZETA_SEG_{0}_FG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $fgValue -Mode $bashMode)))
-        $lines.Add(('ZETA_SEG_{0}_FG_SET={1}' -f $id, $(if ($fgPinned) { '1' } else { '0' })))
-        $lines.Add(('ZETA_SEG_{0}_BG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $bgValue -Background -Mode $bashMode)))
-        $lines.Add(('ZETA_SEG_{0}_BG_SET={1}' -f $id, $(if ($bgValue) { '1' } else { '0' })))
+        $lines.Add(('ZETA_SEG_{0}_STYLE={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted $appearance.Style)))
+        $lines.Add(('ZETA_SEG_{0}_FG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $appearance.Fg -Mode $mode)))
+        $lines.Add(('ZETA_SEG_{0}_FG_SET={1}' -f $id, $(if ($appearance.FgPinned) { '1' } else { '0' })))
+        $lines.Add(('ZETA_SEG_{0}_BG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $appearance.Bg -Background -Mode $mode)))
+        $lines.Add(('ZETA_SEG_{0}_BG_SET={1}' -f $id, $(if ($appearance.Bg) { '1' } else { '0' })))
         $lines.Add(('ZETA_SEG_{0}_GRADIENT={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted ($gradientSpec -join ';'))))
         $boldValue = '0'
         if ($entry.ContainsKey('bold') -and $entry.bold) { $boldValue = '1' }

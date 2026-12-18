@@ -3,9 +3,10 @@
 > **One line:** `oh-my-zsh`-class framework for PowerShell. Same shell semantics you already
 > have (every cmdlet, every module, every .NET type), a modern prompt/framework on top.
 
-Status: **v2.0.0 "NOVA" implemented** (default `nova` theme, gradients, shell integration,
-`zeta dash`, `zeta nova`, packaging + release workflow). The 1.1.0 snapshot lives at tag
-`v1.1.0` / branch `snapshot/v1.1.0`. See `README.md`, `CHANGELOG.md` and `docs/MEASURED.md`.
+Status: **v2.1.0 "NOVA" implemented** (default `nova` theme, 8 themes including the light
+`polar` theme, gradient pills everywhere, shell integration, `zeta dash` HUD, `zeta nova`,
+packaging + release workflow). The 1.1.0 snapshot lives at tag `v1.1.0` / branch
+`snapshot/v1.1.0`. See `README.md`, `CHANGELOG.md` and `docs/MEASURED.md`.
 
 ---
 
@@ -94,7 +95,7 @@ number. `zeta doctor` prints the resulting matrix for the user's machine.
    │  Theme.ps1  ── palette → ANSI (truecolor/256/16) + glyph tier               │
    │  Segments.ps1 ─ registry: dir, git, status, duration, langs, cloud, …       │
    │  Render.ps1 ── left/right layout, pills, separators, width-aware truncation │
-   │  Prompt.ps1 ── writes prompt, records duration, exit code, transient line   │
+   │  Prompt.ps1 ── writes prompt, records duration, exit code, terminal title   │
    │  Cache.ps1  ── TTL cache + ONE background runspace (stale-while-revalidate)  │
    │  Plugins.ps1── discovery, enable/disable state, lazy dot-source             │
    └───────────────┬──────────────────────────────────────────┬──────────────────┘
@@ -158,7 +159,7 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 
 | oh-my-zsh | Zeta | Status |
 |---|---|---|
-| themes, `ZSH_THEME` | `Set-ZetaTheme`, 7 shipped (default `nova`), JSON, gradient pills in PowerShell and Bash, plus editor/autocomplete/PSStyle/terminal surfaces and `zeta theme preview` | done |
+| themes, `ZSH_THEME` | `Set-ZetaTheme`, 8 shipped (default `nova`, light `polar`), JSON, gradient pills on every theme in PowerShell and Bash, plus editor/autocomplete/PSStyle/terminal surfaces and `zeta theme preview` | done |
 | plugins `(git docker …)` | folder-per-plugin, lazy load | done |
 | `plugins=(…)` list | `Enable-ZetaPlugin` / config `plugins` | done |
 | alias packs | plugin `*.aliases.ps1` | done (git, docker, dotnet, python) |
@@ -168,7 +169,6 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 | zsh-autosuggestions | PSReadLine predictive intellisense (7.x) | done on 7, `doctor` reports on 5.1 |
 | Tab completion styles | `Set-ZetaCompletion tab\|menu\|predictive`, alternate on Shift+Tab | done, verified live |
 | zsh-syntax-highlighting | PSReadLine's built-in colouring, themed `-Colors` | done |
-| transient prompt | `prompt.transient` (experimental) | opt-in |
 | `omz update` | `Update-Zeta` | done |
 | `omz doctor` | `Invoke-ZetaDoctor` | done |
 | `copypath`, `copyfile` | `clip` plugin | done |

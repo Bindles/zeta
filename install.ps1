@@ -13,10 +13,10 @@
     folder and runs the installer inside it.
 
 .PARAMETER Theme
-    Theme to activate after install (nova, zeta, tokyo-night, catppuccin-mocha, nord, gruvbox-dark, synthwave).
+    Theme to activate after install (nova, polar, zeta, tokyo-night, catppuccin-mocha, nord, gruvbox-dark, synthwave).
 
 .PARAMETER Version
-    Release version to fetch when running as a bootstrap script (for example 2.0.0).
+    Release version to fetch when running as a bootstrap script (for example 2.1.0).
     Defaults to the latest GitHub release.
 
 .PARAMETER SkipBuild
@@ -50,7 +50,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
-$version = '2.0.0'
+$version = '2.1.0'
 $moduleName = 'Zeta'
 
 function Write-Step {

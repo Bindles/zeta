@@ -26,10 +26,10 @@ screenshot automation.
 | Suite | Windows PowerShell 5.1 | PowerShell 7.6.11 |
 |---|---|---|
 | `cargo test` (Rust) | **8 passed** | **8 passed** |
-| `tests/Verify.ps1` | **85 passed, 0 failed** | **85 passed, 0 failed** |
+| `tests/Verify.ps1` | **86 passed, 0 failed** | **86 passed, 0 failed** |
 | `build.ps1` parse check | clean | clean |
 
-The suite covers: theme parsing for all 7 themes, truecolor/256/16-colour SGR emission,
+The suite covers: theme parsing for all 8 themes, truecolor/256/16-colour SGR emission,
 `NO_COLOR`, glyph tiers (including the plain ASCII prompt with no `+-` and the single `~` at
 home), two-line rendering, escape-leak detection, narrow-width layout, duration formatting
 and its 500 ms threshold, exit-status rendering, git sensor parity between the Rust and
@@ -170,7 +170,7 @@ match exactly.
 |---|---|
 | `Export-ZetaBashTheme` output passes `bash -n` | pass |
 | bash prompt == PowerShell prompt (stripped) | **identical** (`╭─ ▸ ~/projects/Default … 16:44` / `╰─❯`) |
-| `zeta` exists in bash and lists all 7 themes | pass |
+| `zeta` exists in bash and lists all 8 themes | pass |
 | `nova` gradient pill: Bash vs PowerShell visible text, gradient sequence count and non-gradient colours | identical (a channel can differ by 1 at a rounding boundary) |
 | theme change republishes `~/.zeta/theme.bash` | pass |
 | generated rcfile boots the runtime with the right theme | pass (`gruvbox-dark\|function`) |
@@ -220,16 +220,31 @@ screenshot), legacy conhost rendering on 5.1, and interactive PSReadLine redraw 
 | Gradient text uses `38;2;`, gradient pill emits `48;2;` per character, rendered NOVA prompt has ≥10 gradient background sequences | pass |
 | Exact OSC bytes: `133;A`, `133;D;7`, `9;4;0`, `9;4;3`, `777;notify;...`, `8;;file:///...`, `file:///C:/Users/me/my%20project` | pass |
 | Live prompt (`ZETA_SHELL_INTEGRATION=1`) contains `133;A`, `133;B`, OSC 7, OSC 9;9, `9;4;0` reset and an OSC 8 directory link; stripped text has no OSC leak; `-Capture` has no marks | pass |
-| Dashboard plain text shows `ZETA // NOVA`, `ORBITAL COMMAND DECK`, `LATENCY PULSE` and `COMMAND DECK`; JSON includes version, Features and History; banner text renders | pass |
+| Dashboard plain text shows `ZETA // NOVA`, `ORBITAL COMMAND DECK`, `LATENCY PULSE` and `COMMAND DECK` with no ANSI; JSON includes version, Features and History; banner text renders | pass |
 | `zeta nova -NoBanner` selects/persists `nova`, enables shell integration, notifications, hyperlinks and banner; effective theme after cache reset is `nova` | pass |
 | Completion includes `nova`, `dash`, `watch`, `banner`, theme descriptions and config keys/values; terminal fragment enables `autoMarkPrompts`, `showMarksOnScrollbar` and a themed `tabColor` | pass |
-| `tests/Verify.ps1` on Windows PowerShell 5.1 and PowerShell 7.6.11 | **85 passed, 0 failed** on both |
+| `tests/Verify.ps1` on Windows PowerShell 5.1 and PowerShell 7.6.11 | **86 passed, 0 failed** on both (2.1.0) |
 | Bash Tab completion in a live readline session | candidates coloured with the active theme role; a user inputrc `set colored-stats off` stayed off; config keys and values complete case-insensitively |
 | `package.ps1` locally | zip 270 KB, nupkg 241 KB, staging tree, `Zeta.sha256`, bootstrap `install.ps1` produced |
 | One-line release installer | not exercised against GitHub before the release exists; bootstrap path downloads `install.ps1`/`Zeta.zip`/`Zeta.sha256`, verifies SHA256 and runs the inner installer |
 
 Gradient pills, OSC sequences and the banner were verified as strings from fresh processes, not
 screenshotted in a Windows Terminal tab.
+
+## NOVA polish (2.1.0)
+
+| Assertion | Result |
+|---|---|
+| 8 shipped themes; every directory pill declares a palette gradient | pass |
+| Light `polar` theme: all 27 WCAG AA palette pairs pass | pass |
+| All-theme Bash/PowerShell parity with gradients, including block-style variants in truecolor, 256, 16-colour and plain modes | pass |
+| Dashboard plain mode emits no ANSI; banner has title, rule and hint lines | pass |
+| Terminal fragment uses the theme's `terminal.name` (`Zeta Tokyo Night`) and the configured `terminal.fontSize` | pass |
+| `tests/Verify.ps1` | **86 passed, 0 failed** on Windows PowerShell 5.1 and PowerShell 7.6.11 |
+
+A 40-sample warm async re-check on 2.1.0 gave **3.97 ms** P50 on PowerShell 7.6.11 and
+**6.86 ms** P50 on Windows PowerShell 5.1, within noise of the 2.0.0 run above (the first
+run in the same process was slower, 5.91 ms and 8.99 ms, on a loaded machine).
 
 ## What is still not verified
 
@@ -243,11 +258,9 @@ screenshotted in a Windows Terminal tab.
    inspected in text, but neither was re-screenshotted in a terminal window.
 3. **Windows Terminal fragment appearance** — generated and validated as JSON; the themed
    `Zeta - <theme>` tab has not been screenshotted.
-4. **Transient prompt** (`prompt.transient`) — off by default, experimental; needs a real
-   terminal session.
-5. **Non-Windows hosts** — nothing was run on macOS/Linux; the code paths exist but are
+4. **Non-Windows hosts** — nothing was run on macOS/Linux; the code paths exist but are
    untested, so no claim is made.
-6. **Bash completion colours after a live theme switch** — readline reads `LS_COLORS` at
+5. **Bash completion colours after a live theme switch** — readline reads `LS_COLORS` at
    shell start, so the new theme shows in the next Bash session (or `zeta shell bash`). Zeta
    sets `INPUTRC` to a generated file that includes the user's own inputrc after its defaults.
 
@@ -261,5 +274,5 @@ Import-Module .\src\Zeta.psd1 -Force
 Initialize-Zeta
 Measure-ZetaPrompt -Count 100
 Measure-ZetaPrompt -Synchronous -Count 30
-# ./tests/Verify.ps1 reports 85 checks; both hosts must show 85 passed, 0 failed
+# ./tests/Verify.ps1 reports 86 checks; both hosts must show 86 passed, 0 failed
 ```

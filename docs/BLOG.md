@@ -19,6 +19,12 @@ Git Bash.
 Version 2.0.0 is the futuristic refresh. The old 1.1.0 code is saved as tag
 `v1.1.0` and branch `snapshot/v1.1.0`.
 
+Version 2.1.0 polishes it: a light `polar` theme (8 themes total), gradient directory
+pills on every shipped theme, a gradient rule and sparkline in the HUD and banner,
+palette swatches in `zeta theme preview`, theme-driven terminal scheme names and font
+size, and a cleanup pass that shares the gradient, segment-style, git-summary and
+dashboard data code between PowerShell and Bash.
+
 - **`nova` theme (new default):** deep-space palette with a gradient directory pill
   (ion cyan to violet to plasma magenta), git pill, duration, battery, date and clock.
 - **Gradient engine:** multi-stop text and background gradients in truecolor, with
@@ -164,7 +170,7 @@ in the terminal, including autocomplete, formatting, file listings and tab colou
 
 ## Testing
 
-`tests/Verify.ps1` runs 85 checks with no Pester: theme parsing, colour output,
+`tests/Verify.ps1` runs 86 checks with no Pester: theme parsing, colour output,
 glyph fallback (including the plain ASCII prompt and the single `~` at home),
 layout at narrow widths, git sensor parity between Rust and PowerShell, git
 state colour, the frecency index, plugin loading, completion bindings and `zeta`
@@ -192,7 +198,7 @@ irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
 
 That downloads the latest GitHub release, verifies its SHA256 checksum and runs
 the installer. From a checkout, `git clone https://github.com/Bindles/zeta`, then
-`.\install.ps1`. Releases also attach `Zeta.zip`, `Zeta.2.0.0.nupkg` and
+`.\install.ps1`. Releases also attach `Zeta.zip`, `Zeta.2.1.0.nupkg` and
 `Zeta.sha256`. The installer copies the module to your user module folder, builds
 the Rust sensor when `cargo` is present, and adds a marked block to your PowerShell
 profile and your `~/.bashrc`. No admin rights.

@@ -449,7 +449,7 @@ Test-Case 'theme contrast check flags hard-to-read palette pairs' {
     Assert-True (@($reports['nord'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'nord err on surface2 was not flagged'
     Assert-True (@($reports['gruvbox-dark'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'gruvbox err on surface2 was not flagged'
     Assert-True (@($reports['catppuccin-mocha'] | Where-Object { $_.Pair -eq 'muted on surface2' }).Count -eq 1) 'catppuccin muted on surface2 was not flagged'
-    foreach ($passing in @('nova', 'synthwave', 'zeta')) {
+    foreach ($passing in @('nova', 'polar', 'synthwave', 'zeta')) {
         Assert-Equal 0 $reports[$passing].Count ("{0}: unexpected contrast finding" -f $passing)
     }
 
@@ -1367,7 +1367,7 @@ Test-Case 'every shipped theme matches in bash and PowerShell with block styles'
     if (-not $bash) { return }
 
     $themes = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' } | Sort-Object Name)
-    Assert-True ($themes.Count -ge 7) ("expected >= 7 shipped themes, found {0}" -f $themes.Count)
+    Assert-True ($themes.Count -ge 8) ("expected >= 8 shipped themes, found {0}" -f $themes.Count)
     $conflict = & $module { Get-ZetaGlyph 'conflict' }
     $branchGlyph = & $module { Get-ZetaGlyph 'branch' }
     $expectations = Get-ZetaParitySegmentExpectations
@@ -2330,6 +2330,19 @@ Test-Case 'nova theme uses gradient pills and gradient helpers interpolate' {
     & $module { $script:ZetaConfigCache = $null; Set-ZetaTheme -Name 'zeta' -Confirm:$false | Out-Null }
 }
 
+Test-Case 'every shipped theme paints the directory pill with a gradient' {
+    $themes = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' })
+    Assert-True ($themes.Count -ge 8) ("expected >= 8 shipped themes, found {0}" -f $themes.Count)
+    foreach ($entry in $themes) {
+        $theme = & $module { param($n) Import-ZetaTheme -Name $n } $entry.Name
+        $dir = @($theme.prompt.left | Where-Object { $_.segment -eq 'dir' })[0]
+        Assert-True ($null -ne $dir) ("{0}: no dir segment" -f $entry.Name)
+        Assert-True ($dir.ContainsKey('gradient') -and @($dir.gradient).Count -ge 2) ("{0}: dir pill lost its gradient" -f $entry.Name)
+    }
+    $polar = Get-ZetaTheme -Name 'polar'
+    Assert-Equal 'light' $polar.Variant 'polar should be the light theme'
+}
+
 Test-Case 'terminal protocol builders produce the expected OSC bytes' {
     $esc = [string][char]27
     $bel = [string][char]7
@@ -2388,6 +2401,10 @@ Test-Case 'nova dashboard and banner expose telemetry' {
     Assert-True ($data.PSObject.Properties.Name -contains 'History') 'dashboard history missing'
     $banner = & $module { Get-ZetaBannerText }
     Assert-Match 'ZETA // NOVA' (Remove-ZetaAnsi $banner) 'banner text missing'
+    Assert-Equal 3 (@((Remove-ZetaAnsi $banner) -split "`n").Count) 'banner should have title, rule and hint lines'
+    $plainOnly = [string](Show-ZetaDashboard -Plain)
+    Assert-True ($plainOnly.IndexOf([char]27) -lt 0) 'plain dashboard emitted ANSI'
+    Assert-Match 'PULSE' $plainOnly 'plain dashboard lost its box titles'
 }
 
 Test-Case 'zeta nova applies the flagship mode and persists' {
@@ -2414,12 +2431,23 @@ Test-Case 'windows terminal fragment is valid JSON with a scheme' {
     $path = & $module { Write-ZetaTerminalFragment -ThemeName 'tokyo-night' }
     Assert-True (Test-Path -LiteralPath $path) 'fragment not written'
     $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
-    Assert-Equal 'Zeta tokyo-night' $json.schemes[0].name
+    Assert-Equal 'Zeta Tokyo Night' $json.schemes[0].name
     Assert-Match '^#[0-9a-fA-F]{6}$' $json.schemes[0].background
     Assert-Equal 'Zeta - tokyo-night' $json.profiles[0].name
     Assert-True ([bool]$json.profiles[0].autoMarkPrompts) 'prompt marks not enabled in the fragment'
     Assert-True ([bool]$json.profiles[0].showMarksOnScrollbar) 'scrollbar marks not enabled in the fragment'
     Assert-Equal '#7aa2f7' $json.profiles[0].tabColor 'tab colour was not themed'
+    $previousSize = & $module { [int](Get-ZetaConfig).terminal.fontSize }
+    try {
+        & $module { Set-ZetaConfigValue -Key 'terminal.fontSize' -Value 13 | Out-Null }
+        $tuned = & $module { Write-ZetaTerminalFragment -ThemeName 'tokyo-night' -FontFace 'Cascadia Mono' }
+        $tunedJson = Get-Content -LiteralPath $tuned -Raw | ConvertFrom-Json
+        Assert-Equal 13 ([int]$tunedJson.profiles[0].font.size) 'configured font size was not applied to the fragment'
+        Assert-Equal 'Cascadia Mono' ([string]$tunedJson.profiles[0].font.face) 'font face was not applied to the fragment'
+    }
+    finally {
+        & $module { param($v) Set-ZetaConfigValue -Key 'terminal.fontSize' -Value $v | Out-Null } $previousSize
+    }
 }
 
 # --- 9. diagnostics ----------------------------------------------------------------

@@ -1,6 +1,32 @@
 # Segment registry. A segment returns a model (text + tone), never a coloured string.
 # Adding a segment = one switch branch here; no renderer changes.
 
+function Get-ZetaGitSummary {
+    <#
+    .SYNOPSIS
+        Git segment text and tone from a sensor result. Shared by the prompt and the HUD.
+    #>
+    param($Git)
+
+    if (-not ($Git -and $Git.Repo -and $Git.Branch)) {
+        return @{ Text = ''; Tone = 'muted' }
+    }
+    $parts = @()
+    if ($Git.Ahead -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'ahead'), $Git.Ahead) }
+    if ($Git.Behind -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'behind'), $Git.Behind) }
+    if ($Git.Staged -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'plus'), $Git.Staged) }
+    if ($Git.Modified -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'modified'), $Git.Modified) }
+    if ($Git.Untracked -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'untracked'), $Git.Untracked) }
+    if ($Git.Conflict -gt 0) { $parts += ('{0}{1}' -f (Get-ZetaGlyph 'conflict'), $Git.Conflict) }
+    if ($Git.Stash -gt 0) { $parts += ('stash{0}' -f $Git.Stash) }
+    $text = ('{0} {1}' -f (Get-ZetaGlyph 'branch'), [string]$Git.Branch).Trim()
+    if ($parts.Count -gt 0) { $text = $text + ' ' + ($parts -join ' ') }
+    $tone = 'warn'
+    if ($Git.Conflict -gt 0) { $tone = 'err' }
+    elseif ($Git.Clean) { $tone = 'ok' }
+    return @{ Text = $text; Tone = $tone }
+}
+
 function Get-ZetaSegmentCell {
     param(
         [Parameter(Mandatory)][string]$Id,
@@ -42,23 +68,9 @@ function Get-ZetaSegmentCell {
         }
 
         'git' {
-            $git = $State.Git
-            if ($git -and $git.Repo -and $git.Branch) {
-                $branchGlyph = Get-ZetaGlyph 'branch'
-                $text = "$branchGlyph $($git.Branch)"
-                $extra = @()
-                if ($git.Ahead -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'ahead'), $git.Ahead) }
-                if ($git.Behind -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'behind'), $git.Behind) }
-                if ($git.Staged -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'plus'), $git.Staged) }
-                if ($git.Modified -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'modified'), $git.Modified) }
-                if ($git.Untracked -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'untracked'), $git.Untracked) }
-                if ($git.Conflict -gt 0) { $extra += ('{0}{1}' -f (Get-ZetaGlyph 'conflict'), $git.Conflict) }
-                if ($git.Stash -gt 0) { $extra += ('stash{0}' -f $git.Stash) }
-                if ($extra.Count -gt 0) { $text = $text + ' ' + ($extra -join ' ') }
-                if ($git.Conflict -gt 0) { $tone = 'err' }
-                elseif ($git.Clean) { $tone = 'ok' }
-                else { $tone = 'warn' }
-            }
+            $summary = Get-ZetaGitSummary -Git $State.Git
+            $text = [string]$summary.Text
+            $tone = [string]$summary.Tone
         }
 
         'langs' {
@@ -180,31 +192,14 @@ function Get-ZetaSegmentCell {
     if ($Entry.ContainsKey('prefix') -and $Entry.prefix) { $text = [string]$Entry.prefix + $text }
     if ($Entry.ContainsKey('suffix') -and $Entry.suffix) { $text = $text + [string]$Entry.suffix }
 
-    $fg = $null
-    if ($Entry.ContainsKey('fg') -and $Entry.fg) { $fg = Resolve-ZetaColor -Value ([string]$Entry.fg) -Theme $Theme }
-    if (-not $fg) { $fg = Get-ZetaToneColor -Theme $Theme -Tone $tone }
-
-    $bg = $null
-    if ($Entry.ContainsKey('bg') -and $Entry.bg) { $bg = Resolve-ZetaColor -Value ([string]$Entry.bg) -Theme $Theme }
-
-    $gradient = @()
-    if ($Entry.ContainsKey('gradient') -and $Entry.gradient) {
-        foreach ($stop in @($Entry.gradient)) {
-            $resolvedStop = Resolve-ZetaColor -Value ([string]$stop) -Theme $Theme
-            if ($resolvedStop) { $gradient += $resolvedStop }
-        }
-    }
-    if (-not $bg -and $gradient.Count -ge 1) { $bg = $gradient[0] }
+    $appearance = Get-ZetaSegmentAppearance -Entry $Entry -Theme $Theme -DefaultForeground (Get-ZetaToneColor -Theme $Theme -Tone $tone)
 
     $href = ''
     if ($Id -eq 'dir' -and $State -and $State.ContainsKey('Hyperlinks') -and $State.Hyperlinks -and $State.Path) {
         $href = ConvertTo-ZetaFileUri -Path ([string]$State.Path)
     }
 
-    $style = 'plain'
-    if ($Entry.ContainsKey('style') -and $Entry.style) { $style = [string]$Entry.style }
-
-    return (New-ZetaCell -Id $Id -Text $text -Icon $icon -Fg $fg -Bg $bg -Style $style -Bold:($Entry.ContainsKey('bold') -and $Entry.bold) -Dim:($Entry.ContainsKey('dim') -and $Entry.dim) -Gradient $gradient -Href $href)
+    return (New-ZetaCell -Id $Id -Text $text -Icon $icon -Fg $appearance.Fg -Bg $appearance.Bg -Style $appearance.Style -Bold:($Entry.ContainsKey('bold') -and $Entry.bold) -Dim:($Entry.ContainsKey('dim') -and $Entry.dim) -Gradient $appearance.Gradient -Href $href)
 }
 
 function Get-ZetaSegmentCatalog {

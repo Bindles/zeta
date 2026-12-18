@@ -1,11 +1,11 @@
 @{
     RootModule        = 'Zeta.psm1'
-    ModuleVersion     = '2.0.0'
+    ModuleVersion     = '2.1.0'
     GUID              = 'b3c1e0f2-4a7d-4c2f-9a11-5e6d8c0f7a21'
     Author            = 'Zeta'
     CompanyName       = 'Zeta'
     Copyright         = '(c) Zeta contributors. MIT licensed.'
-    Description       = 'Zeta NOVA - a futuristic PowerShell shell framework: gradient prompt, OSC 133 shell integration, HUD dashboard, desktop notifications, hyperlinks, themes, plugins, frecency jump and Git Bash bridge. Augments PowerShell, never replaces it.'
+    Description       = 'Zeta NOVA - a futuristic PowerShell shell framework: gradient prompt, OSC 133 shell integration, HUD dashboard, desktop notifications, hyperlinks, 8 themes (dark and light), plugins, frecency jump and Git Bash bridge. Augments PowerShell, never replaces it.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
@@ -47,7 +47,7 @@
             Tags         = @('prompt', 'theme', 'terminal', 'oh-my-zsh', 'productivity', 'windows-terminal', 'shell-integration', 'osc133', 'nova', 'dashboard')
             ProjectUri   = 'https://github.com/Bindles/zeta'
             LicenseUri   = 'https://opensource.org/licenses/MIT'
-            ReleaseNotes = 'v2.0.0 NOVA - new flagship nova theme with gradient pills, OSC 133/7/9;9/9;4 shell integration, OSC 8 directory hyperlinks, OSC 777 long-command notifications, zeta dash HUD command deck, zeta nova mode, startup banner, one-line release installer and PowerShell Gallery packaging.'
+            ReleaseNotes = 'v2.1.0 NOVA polish - new light polar theme, gradient directory pills on every shipped theme, richer command deck HUD and banner, palette swatches in zeta theme preview, themed terminal scheme names and font size, shared gradient/segment/git helpers, Bash sensor parity, theme contrast checks, themed completion and Studio preview, plus one-line installer and PowerShell Gallery packaging.'
         }
     }
 }

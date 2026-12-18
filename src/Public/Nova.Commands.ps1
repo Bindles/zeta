@@ -28,15 +28,16 @@ function Show-ZetaDashboard {
     }
 
     $esc = [string][char]27
+    $frameIndex = 0
     while ($true) {
-        $frame = Get-ZetaDashboardText
-        if ($Plain) { $frame = Get-ZetaDashboardText -Plain }
+        $frame = Get-ZetaDashboardText -Plain:$Plain -Frame $frameIndex
         try {
             if ((Get-ZetaAnsiMode) -ne 'none') { [Console]::Write($esc + '[2J' + $esc + '[H') }
             else { Clear-Host }
             [Console]::Write($frame + "`n")
         }
         catch { break }
+        $frameIndex++
         Start-Sleep -Milliseconds $IntervalMs
     }
 }

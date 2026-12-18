@@ -198,11 +198,18 @@ function Show-ZetaThemePreview {
     $lines.Add('')
     $lines.Add('  ' + (& $paint 'Palette' $surface.Editor.Parameter -Bold))
     $paletteKeys = @('bg', 'surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')
+    $swatch = ''
+    if ($mode -ne 'none') {
+        $swatch = [string][char]0x2588 + [string][char]0x2588
+        if ((Get-ZetaGlyphTier) -eq 'ascii') { $swatch = '##' }
+    }
     for ($i = 0; $i -lt $paletteKeys.Count; $i += 4) {
         $parts = @()
         for ($j = $i; $j -lt [Math]::Min($i + 4, $paletteKeys.Count); $j++) {
             $key = $paletteKeys[$j]
-            $parts += (& $paint (('{0} {1}' -f $key.PadRight(8), $surface.Palette[$key])) $surface.Palette[$key])
+            $cell = '{0} {1}' -f $key.PadRight(8), $surface.Palette[$key]
+            if ($swatch) { $cell = $swatch + ' ' + $cell }
+            $parts += (& $paint $cell $surface.Palette[$key])
         }
         $lines.Add('  ' + ($parts -join '  '))
     }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zeta 2.0 NOVA — the futuristic shell layer for PowerShell</title>
-<meta name="description" content="Zeta 2.0 NOVA: a themeable prompt with gradient pills, shell integration, a live command deck, plugins, a Rust sensor and a Git Bash bridge for Windows PowerShell and PowerShell 7.">
+<title>Zeta 2.1 NOVA — the futuristic shell layer for PowerShell</title>
+<meta name="description" content="Zeta 2.1 NOVA: a themeable prompt with gradient pills, 8 dark and light themes, shell integration, a live command deck, plugins, a Rust sensor and a Git Bash bridge for Windows PowerShell and PowerShell 7.">
 <style>
   :root {
     --bg: #05060f; --surface: #0a0f24; --surface2: #131b3d;
@@ -47,6 +47,7 @@
   .terminal .mg { color: var(--magenta); }
   .terminal .ok { color: var(--ok); }
   .terminal .warn { color: var(--warn); }
+  .terminal .rule { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .terminal .pillcyan { background: #00e5ff; color: #05060f; font-weight: 700; padding: 1px 4px; border-radius: 3px 0 0 3px; }
   .terminal .pillvi { background: #8b5cf6; color: #05060f; font-weight: 700; padding: 1px 4px; }
   .terminal .pillmg { background: #ff2bd6; color: #05060f; font-weight: 700; padding: 1px 4px; border-radius: 0 3px 3px 0; }
@@ -81,30 +82,32 @@
 <div class="wrap">
 
   <header>
-    <span class="kicker">v2.0.0 · NOVA</span>
+    <span class="kicker">v2.1.0 · NOVA</span>
     <h1>The futuristic shell layer for <span class="grad">PowerShell</span>.</h1>
     <p class="lede">Gradient pills, terminal protocols that talk to your emulator, a live orbital
-      command deck, 7 themes, 10 plugins, a zero-dependency Rust sensor, and Git Bash in the
-      same window. Every cmdlet still works. Nothing is replaced.</p>
+      command deck, 8 dark and light themes, 10 plugins, a zero-dependency Rust sensor, and
+      Git Bash in the same window. Every cmdlet still works. Nothing is replaced.</p>
     <div class="badges">
-      <span class="v">v2.0.0 NOVA</span>
+      <span class="v">v2.1.0 NOVA</span>
       <span>PowerShell 5.1 and 7</span>
       <span>Windows</span>
-      <span>7 themes</span>
+      <span>8 themes</span>
       <span>20 segments</span>
       <span>10 plugins</span>
-      <span>85 checks</span>
+      <span>86 checks</span>
       <span>MIT</span>
     </div>
 
     <div class="terminal"><span class="dim">╭─</span> <span class="vi">▸</span> <span class="pillcyan"> ~/dev/zeta </span><span class="pillvi"> ▸ </span><span class="pillmg"> ◆ main ↑1 ?3 </span> <span class="cy">▸ rust 1.100</span>          <span class="warn">◴ 1.24s</span>  <span class="cy">14:03</span>
 <span class="dim">╰─</span><span class="mg">❯</span> zeta dash
-<span class="cy">  ZETA // NOVA</span> <span class="dim">· ORBITAL COMMAND DECK</span>                     <span class="dim">v2.0.0 · Windows Terminal</span>
+<span class="cy">  ZETA // NOVA</span> <span class="dim">· ORBITAL COMMAND DECK</span>          <span class="dim">v2.1.0 · Windows Terminal · 14:03</span>
+  <span class="rule">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
 
   <span class="cy">▸ CORE</span>                                      <span class="mg">▸ ORBIT</span>
   <span class="dim">host</span>       dev-rig                          <span class="dim">path</span>       ~/dev/zeta
   <span class="dim">shell</span>      PS 7.6 (Core)                    <span class="dim">git</span>        <span class="ok">◆ main</span> ↑1 ?3
   <span class="dim">theme</span>      <span class="cy">nova</span>                             <span class="dim">features</span>   marks on · notify on · links on
+  <span class="dim">banner</span>     <span class="ok">online</span>                           <span class="dim">clock</span>      <span class="cy">14:03</span>
 
   <span class="dim">╭─ PULSE ──────────────────────────────────────────────────────────╮</span>
   <span class="dim">│</span> <span class="cy">LATENCY PULSE</span>  <span class="cy">▁▂▃▅▆▇█▇▆▅▃▂▁</span>  <span class="dim">last 3.42 ms · avg 3.51 ms</span>  <span class="dim">│</span>
@@ -114,6 +117,7 @@
   <section>
     <h2>NOVA: what is new in 2.0</h2>
     <div class="grid">
+      <div class="card"><h3>2.1 polish</h3><p>New light <code>polar</code> theme, gradient directory pills on every shipped theme, a gradient HUD rule and sparkline, palette swatches in <code>zeta theme preview</code>, and theme-driven terminal scheme names and font size.</p></div>
       <div class="card"><h3>Gradient engine</h3><p>Multi-stop foreground gradients and per-character background gradients in truecolor, quantised for 256 and 16-colour terminals. The <code>nova</code> theme is the new default, and Git Bash renders the same gradient pill.</p></div>
       <div class="card"><h3>Terminal protocols</h3><p>OSC 133 prompt marks, OSC 7 / OSC 9;9 working directory, OSC 9;4 taskbar spinner, OSC 8 clickable directory, and OSC 777 notification for long commands.</p></div>
       <div class="card"><h3><code>zeta dash</code></h3><p>An orbital command deck with host, git, languages, sensor, worker, plugins and a latency sparkline. <code>watch</code>, <code>json</code> and <code>plain</code> modes included.</p></div>
@@ -138,7 +142,7 @@ cd zeta
       builds the Rust sensor when <code>cargo</code> is present, adds a marked block to your
       PowerShell profile and <code>~/.bashrc</code>, and prints a prompt preview. No admin
       rights. No system-wide change. Releases also ship <code>Zeta.zip</code>,
-      <code>Zeta.2.0.0.nupkg</code> and <code>Zeta.sha256</code>.</p>
+      <code>Zeta.2.1.0.nupkg</code> and <code>Zeta.sha256</code>.</p>
   </section>
 
   <section>
@@ -146,7 +150,7 @@ cd zeta
     <pre>zeta dash                # orbital command deck
 zeta dash watch          # live HUD
 zeta nova                # apply NOVA mode
-zeta theme list          # 7 themes
+zeta theme list          # 8 themes
 zeta theme set nord      # save and apply
 zeta segments            # 20 segments, with descriptions
 zeta theme edit          # open the colour editor
@@ -178,21 +182,21 @@ zeta bench               # prompt latency percentiles</pre>
     <h2>What you get</h2>
     <div class="grid">
       <div class="card"><h3>A prompt with 20 segments</h3><p>Directory, git branch and status, languages, Kubernetes and AWS context, virtualenv, exit code, duration, battery, date, clock. Left and right aligned.</p></div>
-      <div class="card"><h3>7 themes, one JSON each</h3><p>Each theme also themes your Windows Terminal window.</p></div>
+      <div class="card"><h3>8 themes, light and dark</h3><p>Seven dark themes plus the light <code>polar</code> theme, one JSON each. Gradient pills on every theme, and each theme also themes your Windows Terminal window.</p></div>
       <div class="card"><h3>10 plugins</h3><p>core, git, z, history, dirhistory, docker, dotnet, python, fetch, clip. Enable one by name.</p></div>
       <div class="card"><h3>Three completion modes</h3><p>Tab cycles inline, opens a menu, or adds history predictions. Shift+Tab always has the other style.</p></div>
       <div class="card"><h3>Git Bash in the same window</h3><p><code>zeta shell bash</code> starts bash here and returns you to the directory bash ended in.</p></div>
       <div class="card"><h3>A theme editor</h3><p><code>zeta theme edit</code> opens a local page. Change a colour, save, and both prompts update without a restart.</p></div>
     </div>
     <div class="themes">
-      <span class="now">nova</span><span>zeta</span><span>tokyo-night</span><span>catppuccin-mocha</span>
+      <span class="now">nova</span><span>polar</span><span>zeta</span><span>tokyo-night</span><span>catppuccin-mocha</span>
       <span>nord</span><span>gruvbox-dark</span><span>synthwave</span>
     </div>
   </section>
 
   <section>
     <h2>Read more</h2>
-    <p><a href="https://github.com/Bindles/zeta/blob/main/CHANGELOG.md">Changelog — what is in 2.0.0 NOVA</a></p>
+    <p><a href="https://github.com/Bindles/zeta/blob/main/CHANGELOG.md">Changelog — what is in 2.1.0 NOVA</a></p>
     <p><a href="https://github.com/Bindles/zeta/blob/main/docs/BLOG.md">Why I built it, and what the numbers say</a></p>
     <p><a href="https://github.com/Bindles/zeta/blob/main/docs/MEASURED.md">Every measurement, with host and command</a></p>
     <p><a href="https://github.com/Bindles/zeta/releases">Releases, zip bundles and checksums</a></p>

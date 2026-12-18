@@ -127,11 +127,22 @@ function ConvertTo-ZetaStudioPalette {
     return $palette
 }
 
+function Read-ZetaStudioJson {
+    <#
+    .SYNOPSIS
+        Parse a request body as JSON; $null means the body was not valid JSON.
+    #>
+    param([AllowNull()][string]$Body)
+    if (-not $Body) { return $null }
+    try { return (ConvertFrom-Json -InputObject $Body -ErrorAction Stop) }
+    catch { return $null }
+}
+
 function Save-ZetaStudioTheme {
     param([string]$Body, [string]$Token)
 
-    try { $payload = ConvertFrom-Json -InputObject $Body -ErrorAction Stop }
-    catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
+    $payload = Read-ZetaStudioJson -Body $Body
+    if ($null -eq $payload) { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
 
     $name = [string]$payload.name
     if ($name -notmatch '^[a-z0-9][a-z0-9-]{0,30}$') {
@@ -214,8 +225,8 @@ function Invoke-ZetaStudioRoute {
             return (New-ZetaStudioResponse -Body (@{ name = $name; source = $source; path = $path } | ConvertTo-Json -Compress))
         }
         'POST /api/preview' {
-            try { $payload = ConvertFrom-Json -InputObject $Request.Body -ErrorAction Stop }
-            catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
+            $payload = Read-ZetaStudioJson -Body $Request.Body
+            if ($null -eq $payload) { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
             $name = [string]$payload.name
             if (-not $name) { $name = [string](Get-ZetaConfig).theme }
             $base = Import-ZetaTheme -Name $name
@@ -225,8 +236,8 @@ function Invoke-ZetaStudioRoute {
             return (New-ZetaStudioResponse -Body (@{ surfaces = $surface } | ConvertTo-Json -Depth 8 -Compress))
         }
         'POST /api/delete' {
-            try { $payload = ConvertFrom-Json -InputObject $Request.Body -ErrorAction Stop }
-            catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
+            $payload = Read-ZetaStudioJson -Body $Request.Body
+            if ($null -eq $payload) { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
             $name = [string]$payload.name
             if ($name -notmatch '^[a-z0-9][a-z0-9-]{0,30}$') {
                 return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid name"}')
@@ -244,8 +255,8 @@ function Invoke-ZetaStudioRoute {
             return (Save-ZetaStudioTheme -Body $Request.Body -Token $Token)
         }
         'POST /api/activate' {
-            try { $payload = ConvertFrom-Json -InputObject $Request.Body -ErrorAction Stop }
-            catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
+            $payload = Read-ZetaStudioJson -Body $Request.Body
+            if ($null -eq $payload) { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
             $name = [string]$payload.name
             try { Set-ZetaTheme -Name $name -Persist -Confirm:$false | Out-Null }
             catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"unknown theme"}') }

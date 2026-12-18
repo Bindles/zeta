@@ -23,7 +23,7 @@
   "prompt": {
     "left": [
       { "segment": "context", "style": "plain", "fg": "muted" },
-      { "segment": "dir", "style": "pill", "bg": "accent", "fg": "bg", "bold": true },
+      { "segment": "dir", "style": "pill", "bg": "accent", "gradient": ["info", "accent", "magenta"], "fg": "bg", "bold": true },
       { "segment": "git", "style": "pill", "bg": "magenta", "fg": "bg" },
       { "segment": "langs", "style": "plain", "fg": "cyan" },
       { "segment": "kube", "style": "plain", "fg": "info" },

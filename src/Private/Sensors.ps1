@@ -330,11 +330,6 @@ function Get-ZetaSensorBattery {
     return $null
 }
 
-function Get-ZetaSensorTitlePath {
-    param([hashtable]$Arguments = @{})
-    return (Get-ZetaDisplayPath -Path $Arguments.Path -MaxSegments 2)
-}
-
 function Invoke-ZetaSensor {
     <#
     .SYNOPSIS
