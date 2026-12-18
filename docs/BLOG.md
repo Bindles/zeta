@@ -23,7 +23,8 @@ Version 2.1.0 polishes it: a light `polar` theme (8 themes total), gradient dire
 pills on every shipped theme, a gradient rule and sparkline in the HUD and banner,
 palette swatches in `zeta theme preview`, theme-driven terminal scheme names and font
 size, and a cleanup pass that shares the gradient, segment-style, git-summary and
-dashboard data code between PowerShell and Bash.
+dashboard data code between PowerShell and Bash. Version 2.1.1 then speeds up Bash
+gradients with constant-time 256/16-colour quantisation and a rendered-pill cache.
 
 - **`nova` theme (new default):** deep-space palette with a gradient directory pill
   (ion cyan to violet to plasma magenta), git pill, duration, battery, date and clock.
@@ -198,7 +199,7 @@ irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
 
 That downloads the latest GitHub release, verifies its SHA256 checksum and runs
 the installer. From a checkout, `git clone https://github.com/Bindles/zeta`, then
-`.\install.ps1`. Releases also attach `Zeta.zip`, `Zeta.2.1.0.nupkg` and
+`.\install.ps1`. Releases also attach `Zeta.zip`, `Zeta.2.1.1.nupkg` and
 `Zeta.sha256`. The installer copies the module to your user module folder, builds
 the Rust sensor when `cargo` is present, and adds a marked block to your PowerShell
 profile and your `~/.bashrc`. No admin rights.

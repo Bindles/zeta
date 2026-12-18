@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.1 — faster Bash gradients
+
+- **Constant-time Bash quantisation:** the generated Bash theme exports compact xterm lookup
+  tables (nearest cube level per channel, greyscale base/step/count), so 256- and 16-colour
+  gradient quantisation resolves in constant time per character instead of scanning the
+  palette. Older generated themes fall back to the full scan.
+- **Gradient pill cache:** the Bash runtime caches rendered gradient pills (bounded to 32
+  entries, keyed by mode, colour, weight, stops and text), so repeat prompts skip the
+  per-character interpolation.
+
 ## 2.1.0 — NOVA polish
 
 - **New light theme `polar`:** an arctic daylight palette with deep-ocean ink and glacier-blue

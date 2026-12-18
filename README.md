@@ -3,7 +3,7 @@
 [![CI](https://github.com/Bindles/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bindles/zeta/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Bindles/zeta?label=release)](https://github.com/Bindles/zeta/releases/latest)
 
-**The futuristic shell layer for PowerShell — v2.1.0 "NOVA".**
+**The futuristic shell layer for PowerShell — v2.1.1 "NOVA".**
 
 Zeta is a themeable, plugin-driven prompt and shell framework for Windows PowerShell 5.1 and
 PowerShell 7. It keeps every PowerShell semantic intact — every cmdlet, module, and .NET type
@@ -87,9 +87,10 @@ and every feature can be turned off in `config.json` or with `ZETA_SHELL_INTEGRA
 Gradient pills render per character in both PowerShell and Git Bash, in truecolor and with
 256/16-colour quantisation.
 
-**2.1.0 polish:** a light `polar` theme, gradient directory pills on every shipped theme, a
+**2.1 polish:** a light `polar` theme, gradient directory pills on every shipped theme, a
 gradient rule and sparkline in `zeta dash` and the banner, colour swatches in
 `zeta theme preview`, and theme-driven Windows Terminal scheme names and font size.
+**2.1.1** makes Bash gradients faster with constant-time colour quantisation and a pill cache.
 
 ### Old version snapshot
 
@@ -391,7 +392,7 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 
 | File | What is in it |
 |---|---|
-| [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.1.0 NOVA and earlier |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.1.1 NOVA and earlier |
 | [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |

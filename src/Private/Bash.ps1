@@ -51,6 +51,43 @@ function Get-ZetaBashPaletteArray {
     return ($parts -join ' ')
 }
 
+function Get-ZetaXtermQuantiseTables {
+    <#
+    .SYNOPSIS
+        Compact xterm-256 lookup data for the Bash runtime's O(1) palette quantiser.
+    .DESCRIPTION
+        The 6x6x6 cube is separable per channel, so Bash only needs the nearest cube level
+        for each 0..255 channel value instead of scanning 256 palette entries per character.
+        Greyscale entries are evenly spaced; export their base, step and count so the
+        nearest grey can be calculated directly with the same tie-break as the full scan.
+    #>
+    $palette = @(Get-ZetaXtermPalette)
+    $levels = @()
+    for ($i = 0; $i -lt 6; $i++) { $levels += [int]$palette[16 + $i][2] }
+    $levelMap = New-Object System.Text.StringBuilder
+    for ($value = 0; $value -lt 256; $value++) {
+        $best = 0
+        $bestDistance = [double]::MaxValue
+        for ($i = 0; $i -lt $levels.Count; $i++) {
+            $delta = $value - $levels[$i]
+            $distance = $delta * $delta
+            if ($distance -lt $bestDistance) { $bestDistance = $distance; $best = $i }
+        }
+        [void]$levelMap.Append([string]$best)
+    }
+    $grayBase = [int]$palette[232][0]
+    $grayStep = 0
+    $grayCount = $palette.Count - 232
+    if ($grayCount -gt 1) { $grayStep = [int]$palette[233][0] - $grayBase }
+    return [pscustomobject]@{
+        CubeLevels   = $levels
+        CubeLevelMap = $levelMap.ToString()
+        GrayBase     = $grayBase
+        GrayStep     = $grayStep
+        GrayCount    = $grayCount
+    }
+}
+
 function Export-ZetaBashTheme {
     <#
     .SYNOPSIS
@@ -141,6 +178,12 @@ function Export-ZetaBashTheme {
     }
     $lines.Add(('ZETA_XTERM256_RGB=({0})' -f (Get-ZetaBashPaletteArray -Palette (Get-ZetaXtermPalette))))
     $lines.Add(('ZETA_XTERM16_RGB=({0})' -f (Get-ZetaBashPaletteArray -Palette (Get-ZetaAnsi16Palette))))
+    $quant = Get-ZetaXtermQuantiseTables
+    $lines.Add(('ZETA_XTERM_CUBE_LEVEL={0}' -f (ConvertTo-ZetaBashSingleQuoted $quant.CubeLevelMap)))
+    $lines.Add(('ZETA_XTERM_CUBE_VALUES=({0})' -f (@($quant.CubeLevels) -join ' ')))
+    $lines.Add(('ZETA_XTERM_GRAY_BASE={0}' -f $quant.GrayBase))
+    $lines.Add(('ZETA_XTERM_GRAY_STEP={0}' -f $quant.GrayStep))
+    $lines.Add(('ZETA_XTERM_GRAY_COUNT={0}' -f $quant.GrayCount))
     $lines.Add('')
     $configCatalog = @(Get-ZetaConfigCatalog)
     $configKeys = (@($configCatalog | ForEach-Object { $_.Key }) -join ' ')

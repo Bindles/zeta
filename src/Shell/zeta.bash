@@ -7,6 +7,8 @@
 # Hot path rule: the prompt must not fork. Segment functions write to REPLY instead of echoing,
 # time comes from EPOCHREALTIME / printf %()T, and only git shells out (cached for 2s).
 
+declare -A __zeta_grad_cache=()
+
 # ---------------------------------------------------------------------------- theme loading
 
 __zeta_theme_load() {
@@ -556,8 +558,9 @@ __zeta_round_channel() {
     __zeta_round_result=$q
 }
 
-# Emit the closest 256/16-colour background sequence for an interpolated RGB value.
-__zeta_quantise_bg() {
+# Slow full-palette scan kept for theme files generated before the compact lookup tables
+# were exported. Current theme files use the O(1) quantiser below.
+__zeta_quantise_bg_linear() {
     local r=$1 g=$2 b=$3 mode=$4
     local -a entries=()
     if [ "$mode" = "256" ]; then
@@ -593,11 +596,88 @@ __zeta_quantise_bg() {
     fi
 }
 
+# Emit the closest 256/16-colour background sequence for an interpolated RGB value.
+# The weighted distance is separable by channel, so base16, the 6x6x6 cube and the grey
+# ramp each resolve in constant time. Ties always keep the lower palette index.
+__zeta_quantise_bg() {
+    local r=$1 g=$2 b=$3 mode=$4
+    if [ -z "${ZETA_XTERM_CUBE_LEVEL:-}" ] || [ "${ZETA_XTERM_GRAY_STEP:-0}" -le 0 ]; then
+        __zeta_quantise_bg_linear "$r" "$g" "$b" "$mode"
+        return
+    fi
+    local esc=$'\033'
+    local best=0 best_dist=2147483647 er eg eb dr dg db dist idx
+    local rb gb bb rh gh bh val ri gi bi
+
+    # Base 16: nearest of the {0,128} cube, {0,255} cube and grey 192.
+    rb=$(( r > 64 ? 1 : 0 )); gb=$(( g > 64 ? 1 : 0 )); bb=$(( b > 64 ? 1 : 0 ))
+    val=$(( rb + 2 * gb + 4 * bb ))
+    if [ "$val" -eq 7 ]; then idx=8; else idx=$val; fi
+    er=$(( rb * 128 )); eg=$(( gb * 128 )); eb=$(( bb * 128 ))
+    dr=$(( r - er )); dg=$(( g - eg )); db=$(( b - eb ))
+    best_dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db )); best=$idx
+
+    rh=$(( r >= 128 ? 1 : 0 )); gh=$(( g >= 128 ? 1 : 0 )); bh=$(( b >= 128 ? 1 : 0 ))
+    val=$(( rh + 2 * gh + 4 * bh ))
+    if [ "$val" -eq 0 ]; then idx=0; else idx=$(( 8 + val )); fi
+    er=$(( rh * 255 )); eg=$(( gh * 255 )); eb=$(( bh * 255 ))
+    dr=$(( r - er )); dg=$(( g - eg )); db=$(( b - eb ))
+    dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db ))
+    if [ "$dist" -lt "$best_dist" ] || { [ "$dist" -eq "$best_dist" ] && [ "$idx" -lt "$best" ]; }; then
+        best=$idx; best_dist=$dist
+    fi
+
+    dr=$(( r - 192 )); dg=$(( g - 192 )); db=$(( b - 192 ))
+    dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db ))
+    if [ "$dist" -lt "$best_dist" ] || { [ "$dist" -eq "$best_dist" ] && [ 7 -lt "$best" ]; }; then
+        best=7; best_dist=$dist
+    fi
+
+    if [ "$mode" != "256" ]; then
+        if [ "$best" -lt 8 ]; then idx=$(( 40 + best )); else idx=$(( 100 + best - 8 )); fi
+        printf -v REPLY '%s[%dm' "$esc" "$idx"
+        return
+    fi
+
+    # 6x6x6 cube: exported channel-level map replaces the 216-entry scan.
+    ri=${ZETA_XTERM_CUBE_LEVEL:$r:1}
+    gi=${ZETA_XTERM_CUBE_LEVEL:$g:1}
+    bi=${ZETA_XTERM_CUBE_LEVEL:$b:1}
+    er=${ZETA_XTERM_CUBE_VALUES[$ri]}; eg=${ZETA_XTERM_CUBE_VALUES[$gi]}; eb=${ZETA_XTERM_CUBE_VALUES[$bi]}
+    dr=$(( r - er )); dg=$(( g - eg )); db=$(( b - eb ))
+    dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db ))
+    idx=$(( 16 + 36 * ri + 6 * gi + bi ))
+    if [ "$dist" -lt "$best_dist" ]; then best=$idx; best_dist=$dist; fi
+
+    # Greyscale ramp: nearest to the weighted mean, ties to the lower index.
+    local delta=$(( 2 * r + 4 * g + 3 * b - 9 * ZETA_XTERM_GRAY_BASE ))
+    local span=$(( 9 * ZETA_XTERM_GRAY_STEP ))
+    local last=$(( ZETA_XTERM_GRAY_COUNT - 1 ))
+    if [ "$delta" -le 0 ]; then
+        gi=0
+    else
+        gi=$(( (delta * 2 + span - 1) / (2 * span) ))
+        [ "$gi" -le "$last" ] || gi=$last
+    fi
+    er=$(( ZETA_XTERM_GRAY_BASE + ZETA_XTERM_GRAY_STEP * gi ))
+    dr=$(( r - er )); dg=$(( g - er )); db=$(( b - er ))
+    dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db ))
+    idx=$(( 232 + gi ))
+    if [ "$dist" -lt "$best_dist" ]; then best=$idx; best_dist=$dist; fi
+
+    printf -v REPLY '%s[48;5;%dm' "$esc" "$best"
+}
+
 # Build a block cell with a per-character background gradient. Returns 1 when the
 # segment has no usable gradient, so the caller can use the normal block renderer.
 __zeta_render_gradient() {
     local text=$1 fg=$2 bold_part=$3 gradient=$4
     [ -n "$gradient" ] || return 1
+    # The rendered pill repeats on every prompt; cache it so repeated renders skip the
+    # per-character interpolation and palette lookup. Mode and style inputs are in the key.
+    local cache_key="${ZETA_COLOR:-truecolor}|${fg}|${bold_part}|${gradient}|${text}"
+    local cached=${__zeta_grad_cache[$cache_key]:-}
+    if [ -n "$cached" ]; then REPLY=$cached; return 0; fi
     local o='\[' c='\]'
     local IFS=';'
     local -a raw_stops=()
@@ -642,6 +722,8 @@ __zeta_render_gradient() {
         out="${out}${o}${seq}${c}${padded:$i:1}"
     done
     REPLY="${out}${o}${ZETA_ANSI_RESET}${c}"
+    if [ ${#__zeta_grad_cache[@]} -ge 32 ]; then __zeta_grad_cache=(); fi
+    __zeta_grad_cache[$cache_key]=$REPLY
     return 0
 }
 
