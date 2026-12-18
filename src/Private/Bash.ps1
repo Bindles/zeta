@@ -25,16 +25,30 @@ function Get-ZetaBashThemePath {
 function Get-ZetaBashAnsiLiteral {
     <#
     .SYNOPSIS
-        #rrggbb -> a bash ANSI-C quoted string: $'\e[38;2;r;g;bm'
+        #rrggbb -> a bash ANSI-C quoted string matching the active colour mode.
     #>
     param([string]$Hex, [switch]$Background, [string]$Mode = 'truecolor')
 
     if (-not $Hex -or $Mode -eq 'none') { return "`$''" }
-    $rgb = ConvertFrom-ZetaHex $Hex
-    if (-not $rgb) { return "`$''" }
-    $prefix = 38
-    if ($Background) { $prefix = 48 }
-    return ("`$'\e[{0};2;{1};{2};{3}m'" -f $prefix, $rgb[0], $rgb[1], $rgb[2])
+    $ansi = ConvertTo-ZetaAnsi -Hex $Hex -Mode $Mode -Background:$Background
+    if (-not $ansi) { return "`$''" }
+    $body = $ansi.Replace([string][char]27, '\e')
+    return ("`$'$body'")
+}
+
+function Get-ZetaBashPaletteArray {
+    <#
+    .SYNOPSIS
+        A palette table as a bash array of 'r,g,b' entries, for runtime quantisation.
+    #>
+    param([object[]]$Palette)
+
+    $parts = @()
+    foreach ($entry in @($Palette)) {
+        if (-not $entry -or @($entry).Count -lt 3) { continue }
+        $parts += (ConvertTo-ZetaBashSingleQuoted ('{0},{1},{2}' -f $entry[0], $entry[1], $entry[2]))
+    }
+    return ($parts -join ' ')
 }
 
 function Export-ZetaBashTheme {
@@ -65,12 +79,12 @@ function Export-ZetaBashTheme {
     $config = Get-ZetaConfig
     if (-not $ThemeName) { $ThemeName = $config.theme }
     $theme = Import-ZetaTheme -Name $ThemeName
+    $surface = Get-ZetaThemeSurface -Theme $theme
     $mode = Get-ZetaAnsiMode
     $tier = Get-ZetaGlyphTier
-    # bash runs in a truecolor-capable terminal (Windows Terminal), so the generated file always
-    # carries 24-bit sequences; only 'none' disables colour entirely.
-    $bashMode = 'truecolor'
-    if ($mode -eq 'none') { $bashMode = 'none' }
+    # Both shells render the same colour depth; 256/16 quantisation happens here so the bash
+    # prompt matches the PowerShell prompt in every mode.
+    $bashMode = $mode
 
     if (-not $Path) {
         $Path = Get-ZetaBashThemePath
@@ -105,6 +119,45 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_GLYPHS={0}' -f (ConvertTo-ZetaBashSingleQuoted $tier)))
     $lines.Add(('ZETA_COLOR={0}' -f (ConvertTo-ZetaBashSingleQuoted $bashMode)))
     $lines.Add(('ZETA_PALETTE_BG={0}' -f (ConvertTo-ZetaBashSingleQuoted $bg)))
+    foreach ($paletteKey in @('surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')) {
+        $paletteName = 'ZETA_PALETTE_' + $paletteKey.ToUpperInvariant()
+        $lines.Add(('{0}={1}' -f $paletteName, (ConvertTo-ZetaBashSingleQuoted ([string]$surface.Palette[$paletteKey]))))
+    }
+    $lines.Add('')
+
+    # Readline colours completion candidates and their common prefix from LS_COLORS; export
+    # the SGR parameters from the same surface role map as the PowerShell editor. The runtime
+    # merges them into LS_COLORS and never replaces a colour the user already set.
+    $compPrefixSgr = ''
+    $compItemSgr = ''
+    if ($bashMode -ne 'none') {
+        $prefixAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPredictionSelected) -Mode $bashMode
+        if ($prefixAnsi.Length -gt 3 -and $prefixAnsi[0] -eq [char]27 -and $prefixAnsi.EndsWith('m')) {
+            $compPrefixSgr = $prefixAnsi.Substring(2, $prefixAnsi.Length - 3)
+        }
+        $itemAnsi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion.ListPrediction) -Mode $bashMode
+        if ($itemAnsi.Length -gt 3 -and $itemAnsi[0] -eq [char]27 -and $itemAnsi.EndsWith('m')) {
+            $compItemSgr = $itemAnsi.Substring(2, $itemAnsi.Length - 3)
+        }
+    }
+    $lines.Add(('ZETA_XTERM256_RGB=({0})' -f (Get-ZetaBashPaletteArray -Palette (Get-ZetaXtermPalette))))
+    $lines.Add(('ZETA_XTERM16_RGB=({0})' -f (Get-ZetaBashPaletteArray -Palette (Get-ZetaAnsi16Palette))))
+    $lines.Add('')
+    $configCatalog = @(Get-ZetaConfigCatalog)
+    $configKeys = (@($configCatalog | ForEach-Object { $_.Key }) -join ' ')
+    $configBooleans = (@($configCatalog | Where-Object { $_.Kind -eq 'Boolean' } | ForEach-Object { $_.Key }) -join ' ')
+    $configChoiceParts = @()
+    foreach ($entry in $configCatalog) {
+        if ($entry.Choices -and @($entry.Choices.Keys).Count -gt 0) {
+            $configChoiceParts += ('{0}={1}' -f $entry.Key, (@($entry.Choices.Keys) -join ' '))
+        }
+    }
+    $configChoices = $configChoiceParts -join ';'
+    $lines.Add(('ZETA_THEME_COMP_PREFIX_SGR={0}' -f (ConvertTo-ZetaBashSingleQuoted $compPrefixSgr)))
+    $lines.Add(('ZETA_THEME_COMP_ITEM_SGR={0}' -f (ConvertTo-ZetaBashSingleQuoted $compItemSgr)))
+    $lines.Add(('ZETA_CONFIG_KEYS={0}' -f (ConvertTo-ZetaBashSingleQuoted $configKeys)))
+    $lines.Add(('ZETA_CONFIG_BOOLEANS={0}' -f (ConvertTo-ZetaBashSingleQuoted $configBooleans)))
+    $lines.Add(('ZETA_CONFIG_CHOICES={0}' -f (ConvertTo-ZetaBashSingleQuoted $configChoices)))
     $lines.Add('')
 
     foreach ($glyph in @('corner', 'cornerEnd', 'dash', 'prompt', 'branch', 'ahead', 'behind', 'plus', 'modified', 'untracked', 'conflict', 'timer', 'folder', 'home', 'arrow', 'lock')) {
@@ -131,6 +184,9 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_ANSI_OK={0}' -f (Get-ZetaBashAnsiLiteral -Hex $ok -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_WARN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $warn -Mode $bashMode)))
     $lines.Add(('ZETA_ANSI_ERR={0}' -f (Get-ZetaBashAnsiLiteral -Hex $err -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_INFO={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.info -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_MAGENTA={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.magenta -Mode $bashMode)))
+    $lines.Add(('ZETA_ANSI_CYAN={0}' -f (Get-ZetaBashAnsiLiteral -Hex $surface.Palette.cyan -Mode $bashMode)))
     $lines.Add('')
 
     $lines.Add(('ZETA_LEFT_SEGMENTS={0}' -f (ConvertTo-ZetaBashSingleQuoted ($leftIds -join ' '))))
@@ -168,6 +224,7 @@ function Export-ZetaBashTheme {
         $lines.Add(('ZETA_SEG_{0}_FG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $fgValue -Mode $bashMode)))
         $lines.Add(('ZETA_SEG_{0}_FG_SET={1}' -f $id, $(if ($fgPinned) { '1' } else { '0' })))
         $lines.Add(('ZETA_SEG_{0}_BG={1}' -f $id, (Get-ZetaBashAnsiLiteral -Hex $bgValue -Background -Mode $bashMode)))
+        $lines.Add(('ZETA_SEG_{0}_BG_SET={1}' -f $id, $(if ($bgValue) { '1' } else { '0' })))
         $lines.Add(('ZETA_SEG_{0}_GRADIENT={1}' -f $id, (ConvertTo-ZetaBashSingleQuoted ($gradientSpec -join ';'))))
         $boldValue = '0'
         if ($entry.ContainsKey('bold') -and $entry.bold) { $boldValue = '1' }

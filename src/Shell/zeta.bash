@@ -15,6 +15,8 @@ __zeta_theme_load() {
     . "$ZETA_THEME_FILE"
     __zeta_theme_stamp=$(stat -c %Y "$ZETA_THEME_FILE" 2>/dev/null || printf '0')
     ZETA_PROMPT_READY=1
+    __zeta_completion_colors
+    __zeta_readline_init
     return 0
 }
 
@@ -373,6 +375,43 @@ __zeta_round_channel() {
     __zeta_round_result=$q
 }
 
+# Emit the closest 256/16-colour background sequence for an interpolated RGB value.
+__zeta_quantise_bg() {
+    local r=$1 g=$2 b=$3 mode=$4
+    local -a entries=()
+    if [ "$mode" = "256" ]; then
+        entries=("${ZETA_XTERM256_RGB[@]}")
+    else
+        entries=("${ZETA_XTERM16_RGB[@]}")
+    fi
+    local count=${#entries[@]}
+    local i=0 best=0 best_dist=2147483647
+    local entry er eg eb rest dr dg db dist
+    for entry in "${entries[@]}"; do
+        er=${entry%%,*}
+        rest=${entry#*,}
+        eg=${rest%%,*}
+        eb=${rest#*,}
+        dr=$(( r - er )); dg=$(( g - eg )); db=$(( b - eb ))
+        dist=$(( 2 * dr * dr + 4 * dg * dg + 3 * db * db ))
+        if [ "$dist" -lt "$best_dist" ]; then
+            best_dist=$dist
+            best=$i
+        fi
+        i=$(( i + 1 ))
+    done
+    local esc=$'\033'
+    if [ "$count" -eq 0 ]; then
+        printf -v REPLY '%s[48;2;%d;%d;%dm' "$esc" "$r" "$g" "$b"
+    elif [ "$mode" = "256" ]; then
+        printf -v REPLY '%s[48;5;%dm' "$esc" "$best"
+    else
+        local code
+        if [ "$best" -lt 8 ]; then code=$(( 40 + best )); else code=$(( 100 + best - 8 )); fi
+        printf -v REPLY '%s[%dm' "$esc" "$code"
+    fi
+}
+
 # Build a block cell with a per-character background gradient. Returns 1 when the
 # segment has no usable gradient, so the caller can use the normal block renderer.
 __zeta_render_gradient() {
@@ -410,7 +449,15 @@ __zeta_render_gradient() {
         __zeta_round_channel $(( ar * denom + (br - ar) * local_num )) "$denom"; rr=$__zeta_round_result
         __zeta_round_channel $(( ag * denom + (bgr - ag) * local_num )) "$denom"; gg=$__zeta_round_result
         __zeta_round_channel $(( ab * denom + (bgb - ab) * local_num )) "$denom"; bb=$__zeta_round_result
-        printf -v seq '%s[48;2;%d;%d;%dm' "$esc" "$rr" "$gg" "$bb"
+        case "${ZETA_COLOR:-truecolor}" in
+            256|16)
+                __zeta_quantise_bg "$rr" "$gg" "$bb" "$ZETA_COLOR"
+                seq=$REPLY
+                ;;
+            *)
+                printf -v seq '%s[48;2;%d;%d;%dm' "$esc" "$rr" "$gg" "$bb"
+                ;;
+        esac
         out="${out}${o}${seq}${c}${padded:$i:1}"
     done
     REPLY="${out}${o}${ZETA_ANSI_RESET}${c}"
@@ -480,7 +527,7 @@ __zeta_build_prompt() {
     local left='' left_plain='' right='' right_plain=''
     local prev_space=1
     local id text rendered
-    local style_var seg_style seg_pad bg_var is_block
+    local style_var seg_style seg_pad bg_var bg_set_var bg_set is_block
 
     for id in $ZETA_LEFT_SEGMENTS; do
         __zeta_segment "$id"
@@ -494,9 +541,11 @@ __zeta_build_prompt() {
         style_var="ZETA_SEG_${id}_STYLE"
         seg_style=${!style_var}
         bg_var="ZETA_SEG_${id}_BG"
+        bg_set_var="ZETA_SEG_${id}_BG_SET"
+        bg_set=${!bg_set_var:-0}
         is_block=0
         case "$seg_style" in
-            pill|block) if [ -n "${!bg_var}" ]; then is_block=1; fi ;;
+            pill|block) if [ -n "${!bg_var}" ] || [ "$bg_set" = "1" ]; then is_block=1; fi ;;
         esac
 
         if [ -z "$left_plain" ]; then
@@ -531,9 +580,11 @@ __zeta_build_prompt() {
         style_var="ZETA_SEG_${id}_STYLE"
         seg_style=${!style_var}
         bg_var="ZETA_SEG_${id}_BG"
+        bg_set_var="ZETA_SEG_${id}_BG_SET"
+        bg_set=${!bg_set_var:-0}
         is_block=0
         case "$seg_style" in
-            pill|block) if [ -n "${!bg_var}" ]; then is_block=1; fi ;;
+            pill|block) if [ -n "${!bg_var}" ] || [ "$bg_set" = "1" ]; then is_block=1; fi ;;
         esac
 
         if [ "$rfirst" -eq 1 ]; then
@@ -554,6 +605,8 @@ __zeta_build_prompt() {
     done
 
     local left_len=$(( ${#left_plain} + ${#ZETA_GLYPH_CORNER} + ${#ZETA_GLYPH_DASH} ))
+    # Plain colour mode adds one space after the frame.
+    if [ "${ZETA_COLOR:-truecolor}" = "none" ]; then left_len=$(( left_len + 1 )); fi
     local right_len=${#right_plain}
     local pad=''
     local pad_len=$(( width - left_len - right_len ))
@@ -566,6 +619,7 @@ __zeta_build_prompt() {
             PS1+="$pad_plain$right_plain"
         fi
         PS1+=$'\n'"$ZETA_GLYPH_CORNEREND$ZETA_GLYPH_DASH$ZETA_GLYPH_PROMPT "
+        PS2="$ZETA_GLYPH_CORNEREND$ZETA_GLYPH_DASH$ZETA_GLYPH_PROMPT "
         return
     fi
 
@@ -579,6 +633,8 @@ __zeta_build_prompt() {
 
     PS1="${muted}${ZETA_GLYPH_CORNER}${ZETA_GLYPH_DASH}${reset}${left}${pad}${right}"
     PS1+=$'\n'"${muted}${ZETA_GLYPH_CORNEREND}${ZETA_GLYPH_DASH}${reset}${accent}${ZETA_GLYPH_PROMPT}${reset} "
+    # Theme the bash continuation prompt with the same frame and accent.
+    PS2="${muted}${ZETA_GLYPH_CORNEREND}${ZETA_GLYPH_DASH}${reset}${accent}${ZETA_GLYPH_PROMPT}${reset} "
 }
 
 __zeta_duration_start() {
@@ -739,6 +795,7 @@ zeta - bash half of Zeta
   zeta theme list            list themes
   zeta theme set <name>      switch theme (applies to PowerShell and bash)
   zeta theme show            current theme details
+  zeta <Tab>                 complete commands, themes, config keys and values
   zeta shell ps              leave bash; PowerShell resumes in this directory
   zeta shell inspect         dump PS1 with escapes visible (for bug reports)
   z <part-of-path>           frecency jump (shared with PowerShell)
@@ -783,6 +840,303 @@ zeta() {
     esac
 }
 
+# ---------------------------------------------------------------------------- completion
+
+# Merge the active theme's completion colours into LS_COLORS. Readline colours the common
+# prefix from the custom suffix and candidate items from fi (falling back to no). Every
+# other entry is kept as-is. Zeta remembers the exact entries it wrote (and exports that
+# list so nested shells can replace them); any other entry is the user's own and is never
+# overwritten. Readline reads LS_COLORS when the shell starts, so a theme change reaches
+# the next Bash session (or `zeta shell bash`). Set ZETA_COMP_PREFIX_COLOR or
+# ZETA_COMP_ITEM_COLOR (SGR parameters such as 38;2;255;0;0 or 01;35) to keep your own
+# completion colours across theme changes.
+__zeta_completion_colors() {
+    local prefix_sgr='' item_sgr=''
+    if [ -n "${ZETA_COMP_PREFIX_COLOR:-}" ]; then
+        prefix_sgr=$ZETA_COMP_PREFIX_COLOR
+    elif [ "${ZETA_COLOR:-truecolor}" != "none" ]; then
+        prefix_sgr=${ZETA_THEME_COMP_PREFIX_SGR:-}
+    fi
+    if [ -n "${ZETA_COMP_ITEM_COLOR:-}" ]; then
+        item_sgr=$ZETA_COMP_ITEM_COLOR
+    elif [ "${ZETA_COLOR:-truecolor}" != "none" ]; then
+        item_sgr=${ZETA_THEME_COMP_ITEM_SGR:-}
+    fi
+
+    local -a managed=() user=() next_managed=()
+    local rest=${__zeta_comp_managed:-} entry key value i matched
+    while [ -n "$rest" ]; do
+        entry=${rest%%:*}
+        case "$rest" in
+            *:*) rest=${rest#*:} ;;
+            *) rest='' ;;
+        esac
+        [ -n "$entry" ] && managed+=("$entry")
+    done
+
+    rest=${LS_COLORS:-}
+    while [ -n "$rest" ]; do
+        entry=${rest%%:*}
+        case "$rest" in
+            *:*) rest=${rest#*:} ;;
+            *) rest='' ;;
+        esac
+        [ -n "$entry" ] || continue
+        matched=0
+        for i in "${!managed[@]}"; do
+            if [ "${managed[$i]}" = "$entry" ]; then
+                unset 'managed[$i]'
+                matched=1
+                break
+            fi
+        done
+        [ "$matched" -eq 0 ] && user+=("$entry")
+    done
+
+    local prefix_user=0 item_user=0
+    for entry in "${user[@]}"; do
+        key=${entry%%=*}
+        value=${entry#*=}
+        case "$key" in
+            '*readline-colored-completion-prefix'|'*.readline-colored-completion-prefix')
+                prefix_user=1
+                ;;
+            fi)
+                item_user=1
+                ;;
+            no)
+                [ -n "$value" ] && item_user=1
+                ;;
+        esac
+    done
+
+    local -a out=("${user[@]}")
+    if [ "$prefix_user" -eq 0 ] && [ -n "$prefix_sgr" ]; then
+        out+=("*readline-colored-completion-prefix=$prefix_sgr")
+        out+=("*.readline-colored-completion-prefix=$prefix_sgr")
+        next_managed+=("*readline-colored-completion-prefix=$prefix_sgr")
+        next_managed+=("*.readline-colored-completion-prefix=$prefix_sgr")
+    fi
+    if [ "$item_user" -eq 0 ] && [ -n "$item_sgr" ]; then
+        out+=("fi=$item_sgr")
+        next_managed+=("fi=$item_sgr")
+    fi
+    if [ "${#out[@]}" -gt 0 ]; then
+        local IFS=':'
+        export LS_COLORS="${out[*]}"
+    else
+        unset LS_COLORS
+    fi
+    if [ "${#next_managed[@]}" -gt 0 ]; then
+        local IFS=':'
+        export __zeta_comp_managed="${next_managed[*]}"
+    else
+        unset __zeta_comp_managed
+    fi
+    return 0
+}
+
+# Give readline an init file that enables completion colours before the user's own inputrc
+# is included, so the user's explicit settings still win. Readline reads INPUTRC when the
+# shell starts, which is why this runs during theme load.
+__zeta_readline_init() {
+    [ -n "${ZETA_THEME_FILE:-}" ] || return 0
+    local target="${ZETA_THEME_FILE}.inputrc"
+    local user='' first=''
+    if [ -n "${INPUTRC:-}" ] && [ "$INPUTRC" != "$target" ] && [ -f "$INPUTRC" ]; then
+        IFS= read -r first < "$INPUTRC" 2>/dev/null || true
+    fi
+    if [ -n "${INPUTRC:-}" ] && [ "$INPUTRC" != "$target" ] && [ "$first" != '# zeta inputrc' ] && [ -f "$INPUTRC" ]; then
+        user=$INPUTRC
+    elif [ -n "${ZETA_USER_INPUTRC:-}" ] && [ -f "$ZETA_USER_INPUTRC" ]; then
+        user=$ZETA_USER_INPUTRC
+    elif [ -f "${HOME:-}/.inputrc" ]; then
+        user="${HOME}/.inputrc"
+    elif [ -f /etc/inputrc ]; then
+        user=/etc/inputrc
+    fi
+    if [ -n "$user" ]; then
+        export ZETA_USER_INPUTRC="$user"
+    fi
+    {
+        printf '# zeta inputrc\n'
+        if [ "${ZETA_COLOR:-truecolor}" != "none" ] || [ -n "${ZETA_COMP_PREFIX_COLOR:-}" ] || [ -n "${ZETA_COMP_ITEM_COLOR:-}" ]; then
+            printf 'set colored-stats on\n'
+            printf 'set colored-completion-prefix on\n'
+        fi
+        if [ -n "$user" ]; then
+            printf '$include %s\n' "$user"
+        fi
+    } > "$target" 2>/dev/null || return 0
+    # Keep INPUTRC a shell variable so child readline apps do not inherit Zeta's defaults.
+    INPUTRC="$target"
+    return 0
+}
+
+__zeta_complete_themes() {
+    local cur=$1 dir file name existing
+    COMPREPLY=()
+    for dir in "${ZETA_THEMES_DIR:-}" "${ZETA_USER_THEMES_DIR:-}"; do
+        [ -n "$dir" ] && [ -d "$dir" ] || continue
+        for file in "$dir"/*.json; do
+            [ -e "$file" ] || continue
+            name=${file##*/}
+            name=${name%.json}
+            if [ -n "$cur" ]; then
+                case "${name,,}" in
+                    "${cur,,}"*) ;;
+                    *) continue ;;
+                esac
+            fi
+            for existing in "${COMPREPLY[@]}"; do
+                [ "$existing" = "$name" ] && continue 2
+            done
+            COMPREPLY+=("$name")
+        done
+    done
+}
+
+__zeta_complete_plugins() {
+    local cur=$1 dir entry name existing
+    COMPREPLY=()
+    for dir in "${ZETA_PLUGINS_DIR:-}" "${ZETA_USER_PLUGINS_DIR:-}"; do
+        [ -n "$dir" ] && [ -d "$dir" ] || continue
+        for entry in "$dir"/*/plugin.json; do
+            [ -e "$entry" ] || continue
+            name=${entry%/plugin.json}
+            name=${name##*/}
+            if [ -n "$cur" ]; then
+                case "${name,,}" in
+                    "${cur,,}"*) ;;
+                    *) continue ;;
+                esac
+            fi
+            for existing in "${COMPREPLY[@]}"; do
+                [ "$existing" = "$name" ] && continue 2
+            done
+            COMPREPLY+=("$name")
+        done
+    done
+}
+
+__zeta_complete_words() {
+    local words=$1 cur=${2,,} word
+    COMPREPLY=()
+    for word in $words; do
+        if [ -z "$cur" ]; then
+            COMPREPLY+=("$word")
+        else
+            case "${word,,}" in
+                "$cur"*) COMPREPLY+=("$word") ;;
+            esac
+        fi
+    done
+}
+
+__zeta_config_choices() {
+    local key=${1,,} pair pair_key
+    local IFS=';'
+    for pair in ${ZETA_CONFIG_CHOICES:-}; do
+        pair_key=${pair%%=*}
+        if [ "${pair_key,,}" = "$key" ]; then
+            printf '%s\n' "${pair#*=}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+__zeta_config_is_boolean() {
+    local key=${1,,} item
+    for item in ${ZETA_CONFIG_BOOLEANS:-}; do
+        [ "${item,,}" = "$key" ] && return 0
+    done
+    return 1
+}
+
+# Plain candidates only: readline inserts COMPREPLY straight into the command line, so
+# escape codes must never be part of a match. The theme colours the completion prefix via
+# LS_COLORS instead.
+__zeta_complete() {
+    local cur=${COMP_WORDS[COMP_CWORD]:-}
+    local first='' second='' third='' third_raw=''
+    if [ "$COMP_CWORD" -ge 1 ]; then first=${COMP_WORDS[1],,}; fi
+    if [ "$COMP_CWORD" -ge 2 ]; then second=${COMP_WORDS[2],,}; fi
+    if [ "$COMP_CWORD" -ge 3 ]; then
+        third_raw=${COMP_WORDS[3]}
+        third=${third_raw,,}
+    fi
+    COMPREPLY=()
+
+    if [ "$COMP_CWORD" -le 1 ]; then
+        COMPREPLY=($(compgen -W 'nova dash banner theme plugin config segments completion shell doctor ui studio bench update reload version help' -- "$cur"))
+        return 0
+    fi
+
+    case "$first" in
+        theme)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'list set show preview edit next prev' -- "$cur"))
+            elif [ "$COMP_CWORD" -eq 3 ]; then
+                case "$second" in
+                    set|show|preview|edit) __zeta_complete_themes "$cur" ;;
+                esac
+            fi
+            ;;
+        dash)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'watch json plain' -- "$cur"))
+            fi
+            ;;
+        plugin)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'list add remove' -- "$cur"))
+            elif [ "$COMP_CWORD" -eq 3 ]; then
+                case "$second" in
+                    add|remove) __zeta_complete_plugins "$cur" ;;
+                esac
+            fi
+            ;;
+        config)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'get set' -- "$cur"))
+            elif [ "$COMP_CWORD" -eq 3 ]; then
+                case "$second" in
+                    get|set) __zeta_complete_words "${ZETA_CONFIG_KEYS:-}" "$cur" ;;
+                esac
+            elif [ "$COMP_CWORD" -eq 4 ] && [ "$second" = 'set' ]; then
+                case "$third" in
+                    theme) __zeta_complete_themes "$cur" ;;
+                    *)
+                        local choices=''
+                        choices=$(__zeta_config_choices "$third_raw")
+                        if [ -n "$choices" ]; then
+                            __zeta_complete_words "$choices" "$cur"
+                        elif __zeta_config_is_boolean "$third_raw"; then
+                            __zeta_complete_words 'true false' "$cur"
+                        fi
+                        ;;
+                esac
+            fi
+            ;;
+        completion)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'tab menu predictive' -- "$cur"))
+            fi
+            ;;
+        shell)
+            if [ "$COMP_CWORD" -eq 2 ]; then
+                COMPREPLY=($(compgen -W 'bash pwsh powershell tab split diagnose list' -- "$cur"))
+            elif [ "$COMP_CWORD" -eq 3 ]; then
+                case "$second" in
+                    tab|split) COMPREPLY=($(compgen -W 'bash pwsh' -- "$cur")) ;;
+                esac
+            fi
+            ;;
+    esac
+    return 0
+}
+
 # ---------------------------------------------------------------------------- boot
 
 __zeta_elevated=0
@@ -793,3 +1147,5 @@ if __zeta_theme_load; then
 else
     printf 'zeta: theme file missing (%s); run `zeta theme set zeta` in PowerShell\n' "${ZETA_THEME_FILE:-unset}" >&2
 fi
+
+complete -F __zeta_complete zeta 2>/dev/null || true

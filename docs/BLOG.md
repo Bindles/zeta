@@ -23,7 +23,7 @@ Version 2.0.0 is the futuristic refresh. The old 1.1.0 code is saved as tag
   (ion cyan to violet to plasma magenta), git pill, duration, battery, date and clock.
 - **Gradient engine:** multi-stop text and background gradients in truecolor, with
   256 and 16-colour quantisation. Git Bash compiles the same stops and renders the
-  same per-character gradient pill in truecolor.
+  same per-character gradient pill in truecolor, 256 and 16-colour modes.
 - **Terminal protocols:** OSC 133 A/B/C/D prompt marks, OSC 7 and OSC 9;9 working
   directory, OSC 9;4 taskbar spinner/clear, OSC 8 clickable directory link, and
   OSC 777 notification for commands longer than 10 seconds. The Windows Terminal
@@ -156,18 +156,24 @@ so on 5.1 Zeta says why it cannot, instead of silently doing nothing.
 ## The theme editor
 
 `zeta theme edit` starts a small web page on the loopback address. It edits the
-palette and shows the prompt. No Node, no web server module, no network: a raw
-listener and a token that guards every save. Save, and both the PowerShell and
-the Bash prompt pick up the change without a restart.
+palette and previews the prompt, syntax line, completion dropdown and feature
+colours. No Node, no web server module, no network: a raw listener and a token
+that guards every save. Save, and both the PowerShell and the Bash prompt pick up
+the change without a restart. `zeta theme preview <name>` shows the same surfaces
+in the terminal, including autocomplete, formatting, file listings and tab colours.
 
 ## Testing
 
-`tests/Verify.ps1` runs 75 checks with no Pester: theme parsing, colour output,
+`tests/Verify.ps1` runs 85 checks with no Pester: theme parsing, colour output,
 glyph fallback (including the plain ASCII prompt and the single `~` at home),
 layout at narrow widths, git sensor parity between Rust and PowerShell, git
 state colour, the frecency index, plugin loading, completion bindings and `zeta`
-argument completion, the `theme next/prev` and `config get/set` commands, the
-segment catalogue, the terminal fragment and the doctor. The NOVA checks cover the
+argument completion with theme and config metadata, the shared config catalog and
+theme completion helper, Bash Tab completion with themed colours and user overrides,
+the `theme next/prev/preview` and `config get/set` commands, full PSReadLine
+completion/prediction roles,
+PowerShell 7 `$PSStyle` roles, minimal custom-theme resilience, the segment
+catalogue, the terminal fragment and the doctor. The NOVA checks cover the
 gradient helpers and theme, the exact OSC protocol bytes, live-prompt integration
 and clickable directory, clean capture mode, the dashboard (text, JSON, banner),
 `zeta nova` persistence, new completion words and the prompt marks in the terminal

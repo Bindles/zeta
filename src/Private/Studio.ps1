@@ -106,6 +106,27 @@ function Get-ZetaStudioState {
     }
 }
 
+function ConvertTo-ZetaStudioPalette {
+    param(
+        [AllowNull()][hashtable]$BasePalette,
+        $PayloadPalette
+    )
+    $palette = @{}
+    if ($BasePalette) {
+        foreach ($key in $BasePalette.Keys) { $palette[$key] = [string]$BasePalette[$key] }
+    }
+    $allowed = @('bg', 'surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')
+    if ($PayloadPalette) {
+        foreach ($property in $PayloadPalette.PSObject.Properties) {
+            if ($allowed -notcontains $property.Name) { continue }
+            $value = [string]$property.Value
+            if ($value -notmatch '^#[0-9a-fA-F]{6}$') { continue }
+            $palette[$property.Name] = $value.ToLowerInvariant()
+        }
+    }
+    return $palette
+}
+
 function Save-ZetaStudioTheme {
     param([string]$Body, [string]$Token)
 
@@ -118,26 +139,30 @@ function Save-ZetaStudioTheme {
     }
 
     $theme = Import-ZetaTheme -Name $name
-    $palette = @{}
-    foreach ($key in $theme.palette.Keys) { $palette[$key] = [string]$theme.palette[$key] }
+    $palette = ConvertTo-ZetaStudioPalette -BasePalette $theme.palette -PayloadPalette $payload.palette
 
-    $allowed = @('bg', 'surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')
-    if ($payload.palette) {
-        foreach ($property in $payload.palette.PSObject.Properties) {
-            if ($allowed -notcontains $property.Name) { continue }
-            $value = [string]$property.Value
-            if ($value -notmatch '^#[0-9a-fA-F]{6}$') { continue }
-            $palette[$property.Name] = $value.ToLowerInvariant()
+    # Keep the source theme's description and variant so completion tooltips survive Studio edits.
+    $meta = @{ variant = 'dark'; blurb = 'Edited in Zeta Studio'; author = $env:USERNAME }
+    if ($theme.ContainsKey('meta') -and $theme.meta -is [hashtable]) {
+        foreach ($key in $theme.meta.Keys) {
+            $value = $theme.meta[$key]
+            if ($null -ne $value -and [string]$value) { $meta[$key] = [string]$value }
         }
     }
+    $glyphs = @{}
+    if ($theme.ContainsKey('glyphs') -and $theme.glyphs) { $glyphs = $theme.glyphs }
+    $prompt = @{ left = @(); right = @() }
+    if ($theme.ContainsKey('prompt') -and $theme.prompt) { $prompt = $theme.prompt }
+    $terminal = @{ name = "Zeta $name" }
+    if ($theme.ContainsKey('terminal') -and $theme.terminal) { $terminal = $theme.terminal }
 
     $document = @{
         name     = $name
-        meta     = @{ variant = 'dark'; blurb = 'Edited in Zeta Studio'; author = $env:USERNAME }
+        meta     = $meta
         palette  = $palette
-        glyphs   = $theme.glyphs
-        prompt   = $theme.prompt
-        terminal = $theme.terminal
+        glyphs   = $glyphs
+        prompt   = $prompt
+        terminal = $terminal
     }
 
     $directory = Get-ZetaUserThemePath
@@ -177,7 +202,8 @@ function Invoke-ZetaStudioRoute {
         'GET /api/theme' {
             $name = $Request.Query['name']
             $theme = Import-ZetaTheme -Name $name
-            return (New-ZetaStudioResponse -Body (@{ name = $theme.name; palette = $theme.palette } | ConvertTo-Json -Depth 6 -Compress))
+            $surface = Get-ZetaThemeSurface -Theme $theme
+            return (New-ZetaStudioResponse -Body (@{ name = $theme.name; palette = $theme.palette; surfaces = $surface } | ConvertTo-Json -Depth 8 -Compress))
         }
         'GET /api/info' {
             $name = $Request.Query['name']
@@ -186,6 +212,17 @@ function Invoke-ZetaStudioRoute {
             $path = ''
             if ($definition) { $source = $definition.Source; $path = $definition.Path }
             return (New-ZetaStudioResponse -Body (@{ name = $name; source = $source; path = $path } | ConvertTo-Json -Compress))
+        }
+        'POST /api/preview' {
+            try { $payload = ConvertFrom-Json -InputObject $Request.Body -ErrorAction Stop }
+            catch { return (New-ZetaStudioResponse -Status 400 -Body '{"error":"invalid json"}') }
+            $name = [string]$payload.name
+            if (-not $name) { $name = [string](Get-ZetaConfig).theme }
+            $base = Import-ZetaTheme -Name $name
+            $palette = ConvertTo-ZetaStudioPalette -BasePalette $base.palette -PayloadPalette $payload.palette
+            $previewTheme = @{ name = $name; palette = $palette; glyphs = @{}; prompt = @{ left = @(); right = @() } }
+            $surface = Get-ZetaThemeSurface -Theme $previewTheme
+            return (New-ZetaStudioResponse -Body (@{ surfaces = $surface } | ConvertTo-Json -Depth 8 -Compress))
         }
         'POST /api/delete' {
             try { $payload = ConvertFrom-Json -InputObject $Request.Body -ErrorAction Stop }

@@ -26,7 +26,7 @@ screenshot automation.
 | Suite | Windows PowerShell 5.1 | PowerShell 7.6.11 |
 |---|---|---|
 | `cargo test` (Rust) | **8 passed** | **8 passed** |
-| `tests/Verify.ps1` | **75 passed, 0 failed** | **75 passed, 0 failed** |
+| `tests/Verify.ps1` | **85 passed, 0 failed** | **85 passed, 0 failed** |
 | `build.ps1` parse check | clean | clean |
 
 The suite covers: theme parsing for all 7 themes, truecolor/256/16-colour SGR emission,
@@ -37,12 +37,22 @@ PowerShell implementations, git state colour (clean/dirty/conflict), frecency ra
 dead-directory pruning, plugin discovery and loading, module-scope plugin helpers, completion
 modes (reading the live PSReadLine bindings back), `zeta` argument completion, `zeta theme
 next/prev` and `zeta config get/set` persistence, the 20-segment catalogue, predictive-mode
-acceptance where supported, delta config persistence, PSReadLine colour acceptance, the
-Windows Terminal fragment, doctor, and the benchmark. NOVA checks cover the gradient helpers
+acceptance where supported, delta config persistence, full PSReadLine syntax plus completion /
+selection / prediction token acceptance, PowerShell 7 `$PSStyle` formatting and file colours,
+the shared theme-surface map across every shipped theme, rich `zeta` and `Set-ZetaTheme`
+completion tooltips plus config key/value completion, the shared config catalog (including a
+new default key appearing in completion and the Bash bridge), the shared theme completion
+helper across every theme completer, the theme contrast check across every shipped theme
+(WCAG ratios, preview findings and doctor report), `zeta theme preview`, Studio theme and
+live preview surfaces, minimal custom-theme safety in listing/completion, Windows Terminal
+tab colour, Bash palette exports and themed `PS2`, Bash Tab completion with themed
+`LS_COLORS`/inputrc and user colour preservation, the Windows Terminal fragment, doctor
+theme wiring, and the benchmark. NOVA checks cover the gradient helpers
 and theme, Bash/PowerShell gradient-pill parity, the exact OSC protocol builders, live-prompt
 integration and clickable directory, clean capture mode, dashboard text/JSON/banner,
-`zeta nova` persistence, new completion words, and prompt marks in the terminal fragment. The prompt-parity checks strip ANSI and mask
-`HH:MM` clock text so a minute rollover cannot flake.
+`zeta nova` persistence, new completion words, and prompt marks in the terminal fragment. The prompt-parity checks compare every shipped theme in bash and PowerShell, including a
+block-style variant of each theme in truecolor, 256 and 16-colour modes plus plain colour
+mode, and mask dates and `HH:MM` clock text so a rollover cannot flake.
 
 ## Prompt latency
 
@@ -194,7 +204,7 @@ launched in this environment.
 | `zeta theme next/prev` | cycles all 6 themes and wraps |
 | `zeta config get/set` | writes the delta to `config.json` and reads it back |
 | `zeta segments` | lists 20 ids with descriptions |
-| `zeta` Tab completion | commands, themes, plugins and shells complete via `TabExpansion2` on 5.1 and 7 |
+| `zeta` Tab completion | commands, themes, plugins and shells complete via `TabExpansion2` on 5.1 and 7; Bash completes commands, themes, plugins, config keys and values |
 | Personal profile startup error | removed the stray `Watup420!!lc` line; profile loads with no error |
 | Git Bash prompt parity with clock + `/tmp` changes | pass on both hosts |
 
@@ -212,8 +222,9 @@ screenshot), legacy conhost rendering on 5.1, and interactive PSReadLine redraw 
 | Live prompt (`ZETA_SHELL_INTEGRATION=1`) contains `133;A`, `133;B`, OSC 7, OSC 9;9, `9;4;0` reset and an OSC 8 directory link; stripped text has no OSC leak; `-Capture` has no marks | pass |
 | Dashboard plain text shows `ZETA // NOVA`, `ORBITAL COMMAND DECK`, `LATENCY PULSE` and `COMMAND DECK`; JSON includes version, Features and History; banner text renders | pass |
 | `zeta nova -NoBanner` selects/persists `nova`, enables shell integration, notifications, hyperlinks and banner; effective theme after cache reset is `nova` | pass |
-| Completion includes `nova`, `dash`, `watch`, `banner`; terminal fragment enables `autoMarkPrompts` and `showMarksOnScrollbar` | pass |
-| `tests/Verify.ps1` on Windows PowerShell 5.1 and PowerShell 7.6.11 | **75 passed, 0 failed** on both |
+| Completion includes `nova`, `dash`, `watch`, `banner`, theme descriptions and config keys/values; terminal fragment enables `autoMarkPrompts`, `showMarksOnScrollbar` and a themed `tabColor` | pass |
+| `tests/Verify.ps1` on Windows PowerShell 5.1 and PowerShell 7.6.11 | **85 passed, 0 failed** on both |
+| Bash Tab completion in a live readline session | candidates coloured with the active theme role; a user inputrc `set colored-stats off` stayed off; config keys and values complete case-insensitively |
 | `package.ps1` locally | zip 270 KB, nupkg 241 KB, staging tree, `Zeta.sha256`, bootstrap `install.ps1` produced |
 | One-line release installer | not exercised against GitHub before the release exists; bootstrap path downloads `install.ps1`/`Zeta.zip`/`Zeta.sha256`, verifies SHA256 and runs the inner installer |
 
@@ -222,9 +233,11 @@ screenshotted in a Windows Terminal tab.
 
 ## What is still not verified
 
-1. **Interactive feel** — predictive suggestions, dropdown navigation, Esc/Enter behaviour and
-   syntax-colour rendering are configured and asserted structurally, but this environment is
-   non-interactive, so no human-equivalent check was possible.
+1. **Interactive feel** — predictive suggestions, dropdown navigation, Esc/Enter behaviour,
+   selection/list-prediction colours and syntax-colour rendering are configured and asserted
+   structurally, but this environment is non-interactive, so no human-equivalent check was
+   possible. The Studio editor/completion preview is checked through its API and JavaScript
+   syntax, not screenshotted in a browser.
 2. **Nerd Font rendering** — no Nerd Font is installed; the `nerd` tier is tested structurally
    only. The `unicode` prompt was captured after the 1.1.0 install and the `ascii` fallback was
    inspected in text, but neither was re-screenshotted in a terminal window.
@@ -234,6 +247,9 @@ screenshotted in a Windows Terminal tab.
    terminal session.
 5. **Non-Windows hosts** — nothing was run on macOS/Linux; the code paths exist but are
    untested, so no claim is made.
+6. **Bash completion colours after a live theme switch** — readline reads `LS_COLORS` at
+   shell start, so the new theme shows in the next Bash session (or `zeta shell bash`). Zeta
+   sets `INPUTRC` to a generated file that includes the user's own inputrc after its defaults.
 
 ## Reproduce
 
@@ -245,5 +261,5 @@ Import-Module .\src\Zeta.psd1 -Force
 Initialize-Zeta
 Measure-ZetaPrompt -Count 100
 Measure-ZetaPrompt -Synchronous -Count 30
-# ./tests/Verify.ps1 reports 75 checks; both hosts must show 75 passed, 0 failed
+# ./tests/Verify.ps1 reports 85 checks; both hosts must show 85 passed, 0 failed
 ```

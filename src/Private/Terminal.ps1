@@ -53,6 +53,7 @@ function Write-ZetaTerminalFragment {
 
     $theme = Import-ZetaTheme -Name $ThemeName
     $scheme = Get-ZetaTerminalScheme -Theme $theme
+    $surface = Get-ZetaThemeSurface -Theme $theme
 
     $fragmentRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal\Fragments\Zeta'
     Ensure-ZetaDirectory -Path $fragmentRoot
@@ -62,6 +63,7 @@ function Write-ZetaTerminalFragment {
         commandline       = (Get-ZetaShellCommandLine)
         startingDirectory = '%USERPROFILE%'
         colorScheme       = $scheme.name
+        tabColor          = $surface.Terminal.tabColor
         opacity           = $Opacity
         padding           = '12, 10, 12, 10'
         historySize       = 20000

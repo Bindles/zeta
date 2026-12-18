@@ -63,11 +63,52 @@ function Get-ZetaThemeDefinition {
     return ($themes | Sort-Object Name)
 }
 
+function Get-ZetaThemeMeta {
+    <#
+    .SYNOPSIS
+        The optional meta block of a loaded theme, or an empty table.
+    #>
+    param([hashtable]$Theme)
+    if ($Theme -and $Theme.ContainsKey('meta') -and $Theme.meta -is [hashtable]) { return $Theme.meta }
+    return @{}
+}
+
+function Get-ZetaThemeMetadata {
+    <#
+    .SYNOPSIS
+        One metadata row per installed theme: name, source, description, variant, author,
+        active marker and path. Listing, inspection and completion all read these rows.
+    #>
+    [CmdletBinding()]
+    param([string]$Name = '')
+
+    $active = ''
+    try { $active = [string](Get-ZetaConfig).theme } catch { }
+    foreach ($definition in @(Get-ZetaThemeDefinition)) {
+        if ($Name -and $definition.Name -ne $Name) { continue }
+        $loaded = $null
+        try { $loaded = Import-ZetaTheme -Name $definition.Name -WarningAction SilentlyContinue } catch { }
+        $meta = Get-ZetaThemeMeta -Theme $loaded
+        [pscustomobject]@{
+            Name       = [string]$definition.Name
+            Source     = [string]$definition.Source
+            Blurb      = [string]$meta['blurb']
+            Variant    = [string]$meta['variant']
+            Author     = [string]$meta['author']
+            Active     = ($active -and $definition.Name -eq $active)
+            Accent     = $(if ($loaded) { Get-ZetaPaletteValue -Theme $loaded -Key 'accent' } else { '' })
+            Background = $(if ($loaded) { Get-ZetaPaletteValue -Theme $loaded -Key 'bg' } else { '' })
+            Path       = [string]$definition.Path
+        }
+    }
+}
+
 function Import-ZetaTheme {
     <#
     .SYNOPSIS
         Load and normalise a theme by name (cached). Never throws: falls back to a built-in.
     #>
+    [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Name)
 
     if ($script:ZetaThemeCache.ContainsKey($Name)) {
@@ -110,12 +151,18 @@ function Import-ZetaTheme {
         $theme.name = 'fallback'
     }
 
-    if (-not $theme.palette) { $theme.palette = $script:ZetaBuiltinTheme.palette }
-    if (-not $theme.prompt) { $theme.prompt = $script:ZetaBuiltinTheme.prompt }
-    if (-not $theme.prompt.left) { $theme.prompt.left = @() }
-    if (-not $theme.prompt.right) { $theme.prompt.right = @() }
-    if (-not $theme.glyphs) { $theme.glyphs = @{} }
-    if (-not $theme.name) { $theme.name = $Name }
+    # Strict-mode-safe normalisation: user themes (and the README example) may omit optional
+    # sections such as glyphs or meta. Missing properties must not throw here.
+    if (-not $theme.ContainsKey('palette') -or -not $theme.palette -or -not ($theme.palette -is [hashtable])) {
+        $theme.palette = $script:ZetaBuiltinTheme.palette
+    }
+    if (-not $theme.ContainsKey('prompt') -or -not $theme.prompt -or -not ($theme.prompt -is [hashtable])) {
+        $theme.prompt = $script:ZetaBuiltinTheme.prompt
+    }
+    if (-not $theme.prompt.ContainsKey('left') -or -not $theme.prompt.left) { $theme.prompt.left = @() }
+    if (-not $theme.prompt.ContainsKey('right') -or -not $theme.prompt.right) { $theme.prompt.right = @() }
+    if (-not $theme.ContainsKey('glyphs') -or -not $theme.glyphs) { $theme.glyphs = @{} }
+    if (-not $theme.ContainsKey('name') -or -not $theme.name) { $theme.name = $Name }
 
     $stampValue = 0
     if ($file) {
@@ -192,6 +239,19 @@ function Get-ZetaNearestPaletteIndex {
     return $best
 }
 
+function Get-ZetaAnsi16Palette {
+    <#
+    .SYNOPSIS
+        16-colour ANSI palette (0-255 RGB triplets) used for quantisation.
+    #>
+    return @(
+        @(0, 0, 0), @(128, 0, 0), @(0, 128, 0), @(128, 128, 0),
+        @(0, 0, 128), @(128, 0, 128), @(0, 128, 128), @(192, 192, 192),
+        @(128, 128, 128), @(255, 0, 0), @(0, 255, 0), @(255, 255, 0),
+        @(0, 0, 255), @(255, 0, 255), @(0, 255, 255), @(255, 255, 255)
+    )
+}
+
 function ConvertTo-ZetaAnsi {
     <#
     .SYNOPSIS
@@ -219,13 +279,7 @@ function ConvertTo-ZetaAnsi {
         return ("$([char]27)[{0};5;{1}m" -f $prefix, $index)
     }
     # 16 colours: 30-37 / 90-97 foreground, 40-47 / 100-107 background.
-    $ansi16 = @(
-        @(0, 0, 0), @(128, 0, 0), @(0, 128, 0), @(128, 128, 0),
-        @(0, 0, 128), @(128, 0, 128), @(0, 128, 128), @(192, 192, 192),
-        @(128, 128, 128), @(255, 0, 0), @(0, 255, 0), @(255, 255, 0),
-        @(0, 0, 255), @(255, 0, 255), @(0, 255, 255), @(255, 255, 255)
-    )
-    $index = Get-ZetaNearestPaletteIndex -R $rgb[0] -G $rgb[1] -B $rgb[2] -Palette $ansi16
+    $index = Get-ZetaNearestPaletteIndex -R $rgb[0] -G $rgb[1] -B $rgb[2] -Palette (Get-ZetaAnsi16Palette)
     if ($index -lt 8) {
         if ($Background) { $code = 40 + $index } else { $code = 30 + $index }
     }
@@ -260,6 +314,195 @@ function Get-ZetaToneColor {
     $color = Resolve-ZetaColor -Value $Tone -Theme $Theme
     if ($color) { return $color }
     return (Resolve-ZetaColor -Value 'text' -Theme $Theme)
+}
+
+function Get-ZetaThemeSurface {
+    <#
+    .SYNOPSIS
+        Resolve one palette into the colour roles used by every themed Zeta surface.
+    .DESCRIPTION
+        Prompt layout, the PSReadLine editor, autocomplete and prediction menus, PowerShell 7
+        formatting/file listings, and Windows Terminal chrome all read from this map. Themes
+        stay simple palettes; adding a new feature means adding a role here, not a new file
+        format.
+    #>
+    param([Parameter(Mandatory)][hashtable]$Theme)
+
+    $bg = Get-ZetaPaletteValue -Theme $Theme -Key 'bg' -Default '#111318'
+    $surface = Get-ZetaPaletteValue -Theme $Theme -Key 'surface' -Default '#1b1f27'
+    $surface2 = Get-ZetaPaletteValue -Theme $Theme -Key 'surface2' -Default '#232833'
+    $text = Get-ZetaPaletteValue -Theme $Theme -Key 'text' -Default '#e6e9ef'
+    $muted = Get-ZetaPaletteValue -Theme $Theme -Key 'muted' -Default '#6b7280'
+    $accent = Get-ZetaPaletteValue -Theme $Theme -Key 'accent' -Default '#7aa2f7'
+    $ok = Get-ZetaPaletteValue -Theme $Theme -Key 'ok' -Default '#9ece6a'
+    $warn = Get-ZetaPaletteValue -Theme $Theme -Key 'warn' -Default '#e0af68'
+    $err = Get-ZetaPaletteValue -Theme $Theme -Key 'err' -Default '#f7768e'
+    $info = Get-ZetaPaletteValue -Theme $Theme -Key 'info' -Default '#7dcfff'
+    $magenta = Get-ZetaPaletteValue -Theme $Theme -Key 'magenta' -Default $info
+    $cyan = Get-ZetaPaletteValue -Theme $Theme -Key 'cyan' -Default $info
+
+    $editor = @{
+        Command            = $accent
+        Parameter          = $info
+        String             = $ok
+        Operator           = $muted
+        Variable           = $warn
+        Comment            = $muted
+        Keyword            = $err
+        Number             = $info
+        Type               = $info
+        Member             = $text
+        Error              = $err
+        Selection          = $surface2
+        Default            = $text
+        Emphasis           = $warn
+        ContinuationPrompt = $muted
+        InlinePrediction   = $muted
+        ListPrediction     = $info
+        ListPredictionSelected = $accent
+        ListPredictionTooltip = $muted
+    }
+
+    $completion = @{
+        InlinePrediction        = $editor.InlinePrediction
+        ListPrediction          = $editor.ListPrediction
+        ListPredictionSelected  = $editor.ListPredictionSelected
+        ListPredictionTooltip   = $editor.ListPredictionTooltip
+        SelectionBackground     = $surface2
+        SelectionForeground     = $text
+    }
+
+    $formatting = @{
+        FormatAccent           = $accent
+        ErrorAccent            = $err
+        Error                  = $err
+        Warning                = $warn
+        Verbose                = $info
+        Debug                  = $muted
+        TableHeader            = $accent
+        CustomTableHeaderLabel = $info
+        FeedbackName           = $info
+        FeedbackText           = $text
+        FeedbackAction         = $accent
+    }
+
+    $extensions = @{
+        '.ps1'    = $warn
+        '.psd1'   = $warn
+        '.psm1'   = $warn
+        '.ps1xml' = $warn
+        '.zip'    = $err
+        '.tgz'    = $err
+        '.gz'     = $err
+        '.tar'    = $err
+        '.nupkg'  = $err
+        '.cab'    = $err
+        '.7z'     = $err
+    }
+
+    return @{
+        Theme      = [string]$Theme.name
+        Palette    = @{
+            bg = $bg; surface = $surface; surface2 = $surface2; text = $text; muted = $muted
+            accent = $accent; ok = $ok; warn = $warn; err = $err; info = $info; magenta = $magenta; cyan = $cyan
+        }
+        Editor     = $editor
+        Completion = $completion
+        Formatting = $formatting
+        FileInfo   = @{
+            Directory    = $accent
+            SymbolicLink = $cyan
+            Executable   = $ok
+            Extensions   = $extensions
+        }
+        Progress   = @{ Style = $accent }
+        Terminal   = @{
+            tabColor          = $accent
+            cursorColor       = $accent
+            selectionBackground = $surface2
+            background        = $bg
+            foreground        = $text
+        }
+    }
+}
+
+function Get-ZetaRelativeLuminance {
+    <#
+    .SYNOPSIS
+        WCAG relative luminance of an sRGB colour channel triplet (0-255).
+    #>
+    param([object[]]$Rgb)
+    if (-not $Rgb -or $Rgb.Count -lt 3) { return $null }
+    $linear = @()
+    foreach ($channel in $Rgb) {
+        $c = [double]$channel / 255.0
+        if ($c -le 0.04045) { $c = $c / 12.92 }
+        else { $c = [Math]::Pow(($c + 0.055) / 1.055, 2.4) }
+        $linear += $c
+    }
+    return (0.2126 * $linear[0]) + (0.7152 * $linear[1]) + (0.0722 * $linear[2])
+}
+
+function Get-ZetaContrastRatio {
+    <#
+    .SYNOPSIS
+        WCAG contrast ratio between two #rrggbb colours (1 to 21).
+    #>
+    param([Parameter(Mandatory)][string]$Foreground, [Parameter(Mandatory)][string]$Background)
+
+    $fg = ConvertFrom-ZetaHex $Foreground
+    $bg = ConvertFrom-ZetaHex $Background
+    if (-not $fg -or -not $bg) { return $null }
+    $l1 = Get-ZetaRelativeLuminance -Rgb $fg
+    $l2 = Get-ZetaRelativeLuminance -Rgb $bg
+    if ($null -eq $l1 -or $null -eq $l2) { return $null }
+    $high = [Math]::Max([double]$l1, [double]$l2)
+    $low = [Math]::Min([double]$l1, [double]$l2)
+    return (($high + 0.05) / ($low + 0.05))
+}
+
+function Get-ZetaThemeContrastReport {
+    <#
+    .SYNOPSIS
+        Contrast ratios for the palette pairs that carry text, checked against WCAG AA.
+    .DESCRIPTION
+        Body text needs 4.5:1; secondary text and bold accent/status text need 3:1. Each pair
+        is checked against bg, surface and surface2 so hard-to-read combinations are flagged.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][hashtable]$Theme)
+
+    $palette = @{}
+    foreach ($key in @('bg', 'surface', 'surface2', 'text', 'muted', 'accent', 'ok', 'warn', 'err', 'info', 'magenta', 'cyan')) {
+        $palette[$key] = Get-ZetaPaletteValue -Theme $Theme -Key $key
+    }
+    $roles = @(
+        @{ Key = 'text'; Minimum = 4.5; Label = 'body text' }
+        @{ Key = 'muted'; Minimum = 3.0; Label = 'secondary text' }
+        @{ Key = 'accent'; Minimum = 3.0; Label = 'accent text' }
+        @{ Key = 'ok'; Minimum = 3.0; Label = 'ok text' }
+        @{ Key = 'warn'; Minimum = 3.0; Label = 'warning text' }
+        @{ Key = 'err'; Minimum = 3.0; Label = 'error text' }
+        @{ Key = 'info'; Minimum = 3.0; Label = 'info text' }
+        @{ Key = 'magenta'; Minimum = 3.0; Label = 'magenta text' }
+        @{ Key = 'cyan'; Minimum = 3.0; Label = 'cyan text' }
+    )
+    foreach ($role in $roles) {
+        foreach ($background in @('bg', 'surface', 'surface2')) {
+            $ratio = Get-ZetaContrastRatio -Foreground $palette[$role.Key] -Background $palette[$background]
+            if ($null -eq $ratio) { continue }
+            $minimum = [double]$role.Minimum
+            [pscustomobject]@{
+                Pair       = ('{0} on {1}' -f $role.Key, $background)
+                Foreground = [string]$role.Key
+                Background = [string]$background
+                Label      = [string]$role.Label
+                Ratio      = [Math]::Round([double]$ratio, 2)
+                Minimum    = $minimum
+                Pass       = ([double]$ratio -ge $minimum)
+            }
+        }
+    }
 }
 
 function Get-ZetaGradientColor {

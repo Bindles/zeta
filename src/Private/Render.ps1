@@ -89,7 +89,15 @@ function Format-ZetaCells {
     if ($layout.Count -eq 0) { return '' }
 
     if ($Mode -eq 'none') {
-        return (($layout | ForEach-Object { $_.Cell.Text }) -join " $Separator ")
+        # Match the visible layout without ANSI: gaps stay spaces and block cells keep
+        # their padding, so bash and PowerShell render the same plain prompt.
+        $plain = New-Object System.Text.StringBuilder
+        foreach ($item in $layout) {
+            if ($item.Gap) { [void]$plain.Append(' ') }
+            if ($item.Block) { [void]$plain.Append(' ' + $item.Cell.Text + ' ') }
+            else { [void]$plain.Append($item.Cell.Text) }
+        }
+        return $plain.ToString()
     }
 
     $sb = New-Object System.Text.StringBuilder
@@ -168,15 +176,16 @@ function Fit-ZetaCells {
     param(
         [object[]]$Cells,
         [int]$Width,
-        [int]$RightReserve = 0
+        [int]$RightReserve = 0,
+        [int]$FrameWidth = 2
     )
 
     $list = New-Object System.Collections.ArrayList
     foreach ($cell in $Cells) { [void]$list.Add($cell) }
     if ($Width -le 0) { return $list.ToArray() }
 
-    # The rendered line also holds the corner and dash (2 cells) plus the right side.
-    $maxLeft = $Width - $RightReserve - 2
+    # The rendered line also holds the frame (normally corner and dash, 2 cells) plus the right side.
+    $maxLeft = $Width - $RightReserve - $FrameWidth
     if ($maxLeft -lt 0) { return @() }
     $leftWidth = Get-ZetaFormattedWidth -Cells $list.ToArray()
     if ($leftWidth -le $maxLeft) { return $list.ToArray() }

@@ -41,6 +41,107 @@ $script:ZetaDefaults = @{
     }
 }
 
+# One metadata map for config keys: descriptions and fixed value choices live here, so
+# completion, `zeta config` and the Bash bridge all show the same words.
+$script:ZetaConfigKeyMeta = @{
+    'theme' = @{ Description = 'active theme name' }
+    'glyphs' = @{
+        Description = 'glyph tier: auto | nerd | unicode | ascii'
+        Choices = [ordered]@{
+            auto = 'detect the best glyph tier'
+            nerd = 'Nerd Font powerline glyphs'
+            unicode = 'Unicode box glyphs without Nerd Font'
+            ascii = 'plain ASCII fallback'
+        }
+    }
+    'color' = @{
+        Description = 'colour depth: auto | truecolor | 256 | 16 | none'
+        Choices = [ordered]@{
+            auto = 'detect colour support'
+            truecolor = '24-bit colour'
+            '256' = 'xterm 256 colours'
+            '16' = '16 console colours'
+            none = 'plain text, no ANSI colour'
+        }
+    }
+    'async' = @{ Description = 'background sensor worker' }
+    'prompt.duration' = @{ Description = 'show last command time' }
+    'prompt.exitCode' = @{ Description = 'show failed exit status in the prompt' }
+    'prompt.rightAlign' = @{ Description = 'right-hand prompt segments' }
+    'prompt.transient' = @{ Description = 'hide finished prompts when the next draws' }
+    'prompt.width' = @{ Description = 'prompt width in cells (0 = auto)' }
+    'prompt.title' = @{ Description = 'set the terminal tab title' }
+    'prompt.spacer' = @{ Description = 'blank spacer line above the prompt' }
+    'prompt.notifyThresholdMs' = @{ Description = 'notify after commands this long' }
+    'cache.git' = @{ Description = 'git sensor cache in ms' }
+    'cache.langs' = @{ Description = 'language sensor cache in ms' }
+    'cache.kube' = @{ Description = 'kubernetes sensor cache in ms' }
+    'plugins' = @{ Description = 'enabled plugins' }
+    'features.predictions' = @{ Description = 'PSReadLine predictions' }
+    'features.syntaxHighlighting' = @{ Description = 'PSReadLine + PSStyle theme colours' }
+    'features.aliases' = @{ Description = 'plugin command aliases' }
+    'features.historySearch' = @{ Description = 'PSReadLine history search' }
+    'features.completion' = @{
+        Description = 'tab | menu | predictive'
+        Choices = [ordered]@{
+            tab = 'Tab cycles completions inline'
+            menu = 'Tab opens the dropdown menu'
+            predictive = 'menu plus inline predictions'
+        }
+    }
+    'features.autoUpdateCheck' = @{ Description = 'check for updates on shell start' }
+    'features.shellIntegration' = @{ Description = 'OSC 133 marks, cwd, progress' }
+    'features.notifications' = @{ Description = 'OSC 777 long-command notify' }
+    'features.hyperlinks' = @{ Description = 'OSC 8 clickable directory' }
+    'features.banner' = @{ Description = 'NOVA banner on shell start' }
+    'terminal.fragment' = @{ Description = 'write the Windows Terminal fragment' }
+    'terminal.opacity' = @{ Description = 'terminal background opacity' }
+    'terminal.fontFace' = @{ Description = 'terminal font face' }
+    'terminal.fontSize' = @{ Description = 'terminal font size' }
+}
+
+function Get-ZetaConfigCatalog {
+    <#
+    .SYNOPSIS
+        Every dotted config key with its description, value kind and fixed choices.
+    .DESCRIPTION
+        Built from $script:ZetaDefaults, so a new default key appears here, in completion and in
+        the generated Bash theme without a second list. Descriptions and fixed choices come from
+        $script:ZetaConfigKeyMeta; a key with no metadata still appears with a generic description.
+    #>
+    param([hashtable]$Defaults = $script:ZetaDefaults)
+
+    $rows = New-Object System.Collections.ArrayList
+    $collect = $null
+    $collect = {
+        param([hashtable]$Node, [string]$Prefix)
+        foreach ($name in @($Node.Keys)) {
+            $value = $Node[$name]
+            $path = [string]$name
+            if ($Prefix) { $path = '{0}.{1}' -f $Prefix, $name }
+            if ($value -is [hashtable]) { & $collect $value $path; continue }
+            $meta = $null
+            if ($script:ZetaConfigKeyMeta.ContainsKey($path)) { $meta = $script:ZetaConfigKeyMeta[$path] }
+            $description = 'configuration key'
+            if ($meta -and $meta.ContainsKey('Description')) { $description = [string]$meta['Description'] }
+            $kind = 'String'
+            if ($value -is [bool]) { $kind = 'Boolean' }
+            elseif ($value -is [int] -or $value -is [long] -or $value -is [double]) { $kind = 'Number' }
+            elseif ($value -is [System.Collections.IEnumerable] -and -not ($value -is [string])) { $kind = 'List' }
+            $choices = [ordered]@{}
+            if ($meta -and $meta.ContainsKey('Choices')) { $choices = $meta['Choices'] }
+            [void]$rows.Add([pscustomobject]@{
+                Key         = $path
+                Description = $description
+                Kind        = $kind
+                Choices     = $choices
+            })
+        }
+    }
+    & $collect $Defaults ''
+    return @($rows | Sort-Object Key)
+}
+
 $script:ZetaConfigCache = $null
 $script:ZetaConfigStamp = $null
 $script:ZetaConfigTick = 0

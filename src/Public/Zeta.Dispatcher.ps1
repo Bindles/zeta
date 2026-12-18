@@ -12,6 +12,7 @@ function Show-ZetaHelp {
                 @('zeta theme set <name>', 'switch theme (saved)'),
                 @('zeta theme next | prev', 'cycle through themes'),
                 @('zeta theme show [name]', 'inspect a theme'),
+                @('zeta theme preview [name]', 'preview editor, autocomplete and feature colours'),
                 @('zeta theme edit [name]', 'open the colour studio')
             ) },
         @{ Title = 'PROMPT & CONFIG'; Items = @(
@@ -56,27 +57,15 @@ function Show-ZetaConfig {
     Write-Host 'Zeta configuration' -ForegroundColor Cyan
     Write-Host ("  file   {0}" -f (Get-ZetaConfigPath)) -ForegroundColor DarkGray
     Write-Host ''
-    $rows = @(
-        @('theme', [string]$config.theme, 'active colour theme'),
-        @('glyphs', [string]$config.glyphs, 'auto | nerd | unicode | ascii'),
-        @('color', [string]$config.color, 'auto | truecolor | 256 | 16 | none'),
-        @('async', [string]$config.async, 'background sensor worker'),
-        @('prompt.duration', [string]$config.prompt.duration, 'show last command time'),
-        @('prompt.rightAlign', [string]$config.prompt.rightAlign, 'right-hand segments'),
-        @('prompt.title', [string]$config.prompt.title, 'set the tab title'),
-        @('prompt.notifyThresholdMs', [string]$config.prompt.notifyThresholdMs, 'notify after commands this long'),
-        @('features.completion', [string]$config.features.completion, 'tab | menu | predictive'),
-        @('features.predictions', [string]$config.features.predictions, 'PSReadLine predictions'),
-        @('features.shellIntegration', [string]$config.features.shellIntegration, 'OSC 133 marks, cwd, progress'),
-        @('features.notifications', [string]$config.features.notifications, 'OSC 777 long-command notify'),
-        @('features.hyperlinks', [string]$config.features.hyperlinks, 'OSC 8 clickable directory'),
-        @('features.banner', [string]$config.features.banner, 'NOVA banner on shell start'),
-        @('plugins', (@($config.plugins) -join ', '), 'enabled plugins')
-    )
-    foreach ($row in $rows) {
-        Write-Host ("  {0,-21}" -f $row[0]) -NoNewline -ForegroundColor White
-        Write-Host ("{0,-26}" -f $row[1]) -NoNewline -ForegroundColor Cyan
-        Write-Host $row[2] -ForegroundColor DarkGray
+    foreach ($entry in @(Get-ZetaConfigCatalog)) {
+        $raw = Get-ZetaConfigValue -Config $config -Key $entry.Key
+        $shown = [string]$raw
+        if ($raw -is [System.Collections.IEnumerable] -and -not ($raw -is [string])) {
+            $shown = (@($raw) | ForEach-Object { [string]$_ }) -join ', '
+        }
+        Write-Host ("  {0,-27}" -f $entry.Key) -NoNewline -ForegroundColor White
+        Write-Host ("{0,-26}" -f $shown) -NoNewline -ForegroundColor Cyan
+        Write-Host $entry.Description -ForegroundColor DarkGray
     }
     Write-Host ''
     Write-Host '  change a value: zeta config set <key> <value>' -ForegroundColor DarkGray
@@ -112,7 +101,7 @@ function zeta {
             $action = ''
             if ($Argument) { $action = $Argument.ToLowerInvariant() }
             switch ($action) {
-                'list' { Get-ZetaThemeList | Format-Table -AutoSize; return }
+                'list' { Get-ZetaThemeList | Select-Object Name, Source, Variant, Blurb | Format-Table -AutoSize -Wrap; return }
                 'set' {
                     if (-not $Argument2) { throw 'usage: zeta theme set <name>' }
                     Set-ZetaTheme -Name $Argument2 -Persist -Confirm:$false | Out-Null
@@ -131,9 +120,10 @@ function zeta {
                     if (-not $name) { Get-ZetaTheme } else { Get-ZetaTheme -Name $name }
                     return
                 }
+                'preview' { return (Show-ZetaThemePreview -Name $Argument2) }
                 'edit' { return (Start-ZetaThemeStudio -Theme $Argument2) }
                 default {
-                    Write-Host 'usage: zeta theme list | set <name> | next | prev | show [name] | edit [name]' -ForegroundColor Yellow
+                    Write-Host 'usage: zeta theme list | set <name> | next | prev | show [name] | preview [name] | edit [name]' -ForegroundColor Yellow
                     return
                 }
             }

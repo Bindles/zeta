@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- **Themes go deeper:** one resolved surface map now drives PSReadLine syntax, selection,
+  continuation prompt, completion/prediction menus, PowerShell 7 `$PSStyle` formatting and
+  file listings, Windows Terminal tab colour, and Bash continued prompts and palette exports.
+- **Richer autocomplete:** `zeta` and `Set-ZetaTheme`/`Get-ZetaTheme` completions show theme
+  descriptions and active markers; `zeta config get/set` completes keys and values.
+- **`zeta theme preview [name]`:** view palette, editor, completion, formatting, file and
+  terminal roles; Studio previews editor/completion/feature colours live from the same
+  surface map and preserves theme metadata on save; `zeta doctor` reports theme wiring.
+- **Theme contrast check:** `zeta doctor` now reports a `Theme contrast` check and
+  `zeta theme preview` lists hard-to-read palette pairs with their WCAG contrast ratio and
+  minimum (4.5:1 for body text, 3:1 for secondary and accent/status text).
+- **Quantised Bash parity:** the generated Bash theme and gradient renderer now honour 256-
+  and 16-colour modes, matching PowerShell output; the all-theme block-style parity test
+  checks truecolor, 256 and 16-colour modes.
+- **Shared config and theme completion data:** one config catalog built from the defaults now
+  drives `zeta config` output, config key/value completion and the generated Bash theme; one
+  theme metadata and completion-result builder feeds `Get-ZetaThemeList`, `Get-ZetaTheme`,
+  `zeta theme ...`, `Set-ZetaTheme -Name`, `Get-ZetaTheme -Name` and `zeta config set theme`.
+  A new default key appears in completion automatically.
+- **Themed Bash Tab completion:** `zeta` completes commands, subcommands, themes, plugins,
+  config keys and values in Git Bash (case-insensitive for config keys and values). Readline
+  colours candidates and the matched prefix from the active theme through `LS_COLORS`;
+  existing user entries, a user inputrc, and `ZETA_COMP_PREFIX_COLOR` /
+  `ZETA_COMP_ITEM_COLOR` are kept. Readline reads `LS_COLORS` at shell start, so a theme
+  change shows in the next Bash session; Zeta points `INPUTRC` at a generated file that
+  enables completion colours and then includes your own inputrc.
+
 ## 2.0.0 — NOVA
 
 The futuristic refresh. Previous look and code are preserved in the `v1.1.0` tag and

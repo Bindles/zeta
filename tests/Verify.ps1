@@ -147,6 +147,7 @@ function Invoke-ZetaParityPrompt {
         [bool]$Elevated = $false,
         [string]$UserName = '',
         [switch]$ClearSsh,
+        [string]$ColorMode = 'truecolor',
         [switch]$Failed,
         [hashtable]$Environment = @{}
     )
@@ -180,7 +181,7 @@ function Invoke-ZetaParityPrompt {
         }
         & $module { param($value) $script:ZetaElevatedCache = $value } ([bool]$Elevated)
         $env:ZETA_WIDTH = [string]$Width
-        $env:ZETA_COLOR = 'truecolor'
+        $env:ZETA_COLOR = $ColorMode
         if ($WorkingDirectory) {
             Push-Location -LiteralPath $WorkingDirectory
             $pushed = $true
@@ -235,6 +236,84 @@ printf '%s' "$PS1"
             Set-ZetaTheme -Name $previousTheme -Confirm:$false | Out-Null
         }
     }
+}
+
+function New-ZetaParityGitFixture {
+    param([string]$Root, [string]$Kind)
+
+    $repoRoot = Join-Path $Root $Kind
+    $repoDir = Join-Path $repoRoot 'alpha/beta'
+    New-Item -ItemType Directory -Path $repoDir -Force | Out-Null
+    Push-Location -LiteralPath $repoRoot
+    try {
+        & git init -q 2>$null
+        if ($LASTEXITCODE -ne 0) { throw ("could not create the {0} git fixture (init failed)" -f $Kind) }
+        'first' | Set-Content -LiteralPath (Join-Path $repoRoot 'a.txt') -Encoding UTF8
+        & git -c 'user.email=test@zeta.local' -c 'user.name=Zeta Test' add . 2>$null
+        & git -c 'user.email=test@zeta.local' -c 'user.name=Zeta Test' -c 'commit.gpgsign=false' commit -qm 'init' 2>$null
+        if ($LASTEXITCODE -ne 0) { throw ("could not create the {0} git fixture (commit failed)" -f $Kind) }
+    }
+    finally { Pop-Location }
+    if ($Kind -eq 'dirty') { 'second' | Add-Content -LiteralPath (Join-Path $repoRoot 'a.txt') -Encoding UTF8 }
+    $branch = [string](& git -C $repoRoot rev-parse --abbrev-ref HEAD 2>$null | Select-Object -First 1)
+    Assert-True (-not [string]::IsNullOrWhiteSpace($branch)) ("{0} git fixture has no branch" -f $Kind)
+    return @{ Dir = $repoDir; Branch = $branch }
+}
+
+function Get-ZetaParityEnvironment {
+    param([string]$Root)
+
+    # Clear ambient inputs so both shells render the same segments. Bash has no
+    # sensor for langs, kube, aws or battery, so those entries stay hidden here;
+    # tests also set ZETA_NO_BATTERY because battery depends on host hardware.
+    return @{
+        VIRTUAL_ENV         = $null
+        AWS_PROFILE         = $null
+        AWS_DEFAULT_PROFILE = $null
+        DOCKER_CONTEXT      = $null
+        KUBECONFIG          = (Join-Path $Root 'no-kube-config')
+    }
+}
+
+function New-ZetaParityBlockTheme {
+    param([string]$SourcePath, [string]$Name, [string]$DestinationPath)
+
+    $raw = Get-Content -LiteralPath $SourcePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $variant = @{ name = $Name; palette = @{}; glyphs = @{} }
+    foreach ($prop in $raw.PSObject.Properties) {
+        if ($prop.Name -in @('name', 'palette', 'glyphs', 'prompt')) { continue }
+        $variant[$prop.Name] = $prop.Value
+    }
+    foreach ($prop in $raw.palette.PSObject.Properties) { $variant.palette[$prop.Name] = $prop.Value }
+    $glyphProp = $raw.PSObject.Properties['glyphs']
+    if ($glyphProp -and $glyphProp.Value) {
+        foreach ($prop in $glyphProp.Value.PSObject.Properties) { $variant.glyphs[$prop.Name] = $prop.Value }
+    }
+
+    $prompt = @{}
+    $blockCount = 0
+    foreach ($side in @('left', 'right')) {
+        $source = @()
+        $sideProp = $raw.prompt.PSObject.Properties[$side]
+        if ($sideProp) { $source = @($sideProp.Value) }
+        $entries = @()
+        foreach ($entry in $source) {
+            $copy = @{}
+            foreach ($prop in $entry.PSObject.Properties) { $copy[$prop.Name] = $prop.Value }
+            $copy.style = 'block'
+            $hasGradient = $copy.ContainsKey('gradient') -and @($copy.gradient).Count -gt 0
+            if ((-not $copy.ContainsKey('bg') -or -not $copy.bg) -and -not $hasGradient) { $copy.bg = 'surface2' }
+            $entries += $copy
+            $blockCount++
+        }
+        $prompt[$side] = $entries
+    }
+    Assert-True ($blockCount -ge 2) ("theme '{0}' has no segments to block-style" -f $Name)
+    $variant.prompt = $prompt
+
+    $json = $variant | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($DestinationPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    return $blockCount
 }
 
 # --- environment ------------------------------------------------------------------
@@ -293,6 +372,159 @@ Test-Case 'every shipped theme parses with a valid palette' {
 Test-Case 'unknown theme falls back instead of throwing' {
     $theme = & $module { Import-ZetaTheme -Name 'does-not-exist' }
     Assert-Equal 'fallback' $theme.name
+}
+
+Test-Case 'zeta theme preview renders themed editor, completion and feature samples' {
+    $previous = $env:ZETA_COLOR
+    try {
+        $env:ZETA_COLOR = 'truecolor'
+        $out = zeta theme preview tokyo-night
+        $text = [string]($out -join "`n")
+        Assert-Match 'Theme: tokyo-night' $text 'preview lost the theme title'
+        Assert-Match 'autocomplete' $text 'preview lost the editor/completion section'
+        Assert-Match 'completion predictive' $text 'preview lost the completion sample'
+        Assert-Match 'TableHeader' $text 'preview lost the formatting sample'
+        Assert-True ($text.IndexOf([char]27) -ge 0) 'truecolor preview emitted no ANSI'
+        $escaped = $text.Replace([string][char]27, '<E>')
+        Assert-Match '38;2;122;162;247' $escaped 'preview did not use the theme accent'
+        Assert-Match '48;2;47;53;73' $escaped 'preview did not use the completion selection background'
+        $env:ZETA_COLOR = 'none'
+        $plain = [string](zeta theme preview tokyo-night)
+        Assert-True ($plain.IndexOf([char]27) -lt 0) 'plain preview emitted ANSI with colour disabled'
+        Assert-Match 'Theme: tokyo-night' $plain 'plain preview lost its text'
+    }
+    finally { $env:ZETA_COLOR = $previous }
+}
+
+Test-Case 'theme contrast check flags hard-to-read palette pairs' {
+    $blackWhite = & $module { Get-ZetaContrastRatio -Foreground '#ffffff' -Background '#000000' }
+    Assert-True ($blackWhite -gt 20.9 -and $blackWhite -lt 21.1) ("contrast ratio for white on black was {0}" -f $blackWhite)
+    $shipped = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' } | Sort-Object Name)
+    Assert-True ($shipped.Count -ge 7) 'shipped themes missing from contrast check'
+    $reports = @{}
+    foreach ($entry in $shipped) {
+        $report = @(& $module { param($n) Get-ZetaThemeContrastReport -Theme (Import-ZetaTheme -Name $n) } $entry.Name)
+        Assert-Equal 27 $report.Count ("{0}: wrong number of contrast pairs" -f $entry.Name)
+        $textPairs = @($report | Where-Object { $_.Foreground -eq 'text' })
+        Assert-Equal 3 $textPairs.Count ("{0}: body text pairs missing" -f $entry.Name)
+        foreach ($pair in $textPairs) {
+            Assert-True ([bool]$pair.Pass) ("{0}: {1} should pass 4.5:1" -f $entry.Name, $pair.Pair)
+        }
+        $reports[$entry.Name] = @($report | Where-Object { -not $_.Pass } | Sort-Object Ratio)
+    }
+    $tokyo = @($reports['tokyo-night'] | Where-Object { $_.Pair -eq 'muted on surface2' })
+    Assert-Equal 1 $tokyo.Count 'tokyo-night muted on surface2 was not flagged'
+    Assert-True ($tokyo[0].Ratio -lt 2.1) 'tokyo-night muted on surface2 ratio was wrong'
+    Assert-Equal 3 $reports['tokyo-night'].Count 'tokyo-night contrast findings changed'
+    Assert-Equal 4 $reports['nord'].Count 'nord contrast findings changed'
+    Assert-True (@($reports['nord'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'nord err on surface2 was not flagged'
+    Assert-True (@($reports['gruvbox-dark'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'gruvbox err on surface2 was not flagged'
+    Assert-True (@($reports['catppuccin-mocha'] | Where-Object { $_.Pair -eq 'muted on surface2' }).Count -eq 1) 'catppuccin muted on surface2 was not flagged'
+    foreach ($passing in @('nova', 'synthwave', 'zeta')) {
+        Assert-Equal 0 $reports[$passing].Count ("{0}: unexpected contrast finding" -f $passing)
+    }
+
+    $previous = $env:ZETA_COLOR
+    try {
+        $env:ZETA_COLOR = 'truecolor'
+        $tokyoPreview = (zeta theme preview tokyo-night) -join "`n"
+        Assert-Match 'Contrast \(WCAG AA\)' $tokyoPreview 'preview lost the contrast section'
+        Assert-Match '3 of 27 checked pairs are below AA' $tokyoPreview 'preview lost the contrast summary'
+        Assert-Match 'muted on surface2\s+1\.97:1\s+needs 3\.0' $tokyoPreview 'preview did not flag tokyo-night muted on surface2'
+        $env:ZETA_COLOR = 'none'
+        $plainPreview = (zeta theme preview tokyo-night) -join "`n"
+        Assert-True ($plainPreview.IndexOf([char]27) -lt 0) 'plain preview emitted ANSI with contrast findings'
+        Assert-Match 'muted on surface2' $plainPreview 'plain preview lost contrast findings'
+    }
+    finally { $env:ZETA_COLOR = $previous }
+    $novaPreview = (zeta theme preview nova) -join "`n"
+    Assert-Match 'Contrast \(WCAG AA\)' $novaPreview 'preview lost the contrast section for a passing theme'
+    Assert-Match 'all 27 checked pairs pass' $novaPreview 'preview did not report passing contrast pairs'
+    Assert-True ($novaPreview -notmatch 'below AA') 'preview reported findings for a passing theme'
+
+    $previousTheme = [string](& $module { (Get-ZetaConfig).theme })
+    try {
+        & $module { Set-ZetaTheme -Name 'tokyo-night' -Confirm:$false | Out-Null }
+        $warnReport = Invoke-ZetaDoctor -Json
+        $warnCheck = @($warnReport.checks | Where-Object { $_.Check -eq 'Theme contrast' })
+        Assert-Equal 1 $warnCheck.Count 'theme contrast check missing from doctor'
+        Assert-Equal 'warn' ([string]$warnCheck[0].Status) 'doctor did not warn about hard-to-read theme pairs'
+        Assert-Match 'tokyo-night' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the theme name'
+        Assert-Match 'muted on surface2 1\.97:1' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the failing pair'
+        Assert-Match 'needs 3\.0' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the threshold'
+        Assert-Match 'zeta theme preview tokyo-night' ([string]$warnCheck[0].Fix) 'doctor contrast fix did not point to preview'
+        & $module { Set-ZetaTheme -Name 'nova' -Confirm:$false | Out-Null }
+        $okReport = Invoke-ZetaDoctor -Json
+        $okCheck = @($okReport.checks | Where-Object { $_.Check -eq 'Theme contrast' })
+        Assert-Equal 1 $okCheck.Count 'theme contrast check missing for a passing theme'
+        Assert-Equal 'ok' ([string]$okCheck[0].Status) 'doctor did not pass a readable theme'
+        Assert-Match 'all 27 checked palette pairs pass WCAG AA' ([string]$okCheck[0].Detail) 'doctor pass detail lost the pair count'
+    }
+    finally {
+        & $module { param($n) Set-ZetaTheme -Name $n -Confirm:$false | Out-Null } $previousTheme
+    }
+}
+
+Test-Case 'theme surfaces map palette keys across editor, completion, terminal and shell features' {
+    $themes = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' } | Sort-Object Name)
+    Assert-True ($themes.Count -ge 7) ("expected >= 7 built-in themes, found {0}" -f $themes.Count)
+    foreach ($entry in $themes) {
+        $theme = & $module { param($n) Import-ZetaTheme -Name $n } $entry.Name
+        $surface = & $module { param($t) Get-ZetaThemeSurface -Theme $t } $theme
+        $palette = $theme.palette
+        Assert-Equal $palette.accent $surface.Editor.Command ("{0}: Command role" -f $entry.Name)
+        Assert-Equal $palette.ok $surface.Editor.String ("{0}: String role" -f $entry.Name)
+        Assert-Equal $palette.err $surface.Editor.Keyword ("{0}: Keyword role" -f $entry.Name)
+        Assert-Equal $palette.surface2 $surface.Editor.Selection ("{0}: Selection role" -f $entry.Name)
+        Assert-Equal $palette.info $surface.Editor.ListPrediction ("{0}: ListPrediction role" -f $entry.Name)
+        Assert-Equal $palette.accent $surface.Editor.ListPredictionSelected ("{0}: selected completion role" -f $entry.Name)
+        Assert-Equal $palette.muted $surface.Editor.ListPredictionTooltip ("{0}: completion tooltip role" -f $entry.Name)
+        Assert-Equal $palette.text $surface.Editor.Default ("{0}: Default role" -f $entry.Name)
+        Assert-Equal $palette.surface2 $surface.Completion.SelectionBackground ("{0}: completion selection background" -f $entry.Name)
+        Assert-Equal $palette.text $surface.Completion.SelectionForeground ("{0}: completion selection foreground" -f $entry.Name)
+        Assert-Equal $palette.err $surface.Formatting.Error ("{0}: formatting error role" -f $entry.Name)
+        Assert-Equal $palette.warn $surface.Formatting.Warning ("{0}: formatting warning role" -f $entry.Name)
+        Assert-Equal $palette.accent $surface.Formatting.TableHeader ("{0}: table header role" -f $entry.Name)
+        Assert-Equal $palette.accent $surface.FileInfo.Directory ("{0}: directory colour role" -f $entry.Name)
+        Assert-Equal $palette.warn $surface.FileInfo.Extensions['.ps1'] ("{0}: script extension role" -f $entry.Name)
+        Assert-Equal $palette.err $surface.FileInfo.Extensions['.zip'] ("{0}: archive extension role" -f $entry.Name)
+        Assert-Equal $palette.accent $surface.Terminal.tabColor ("{0}: terminal tab colour" -f $entry.Name)
+        Assert-Equal $palette.surface2 $surface.Terminal.selectionBackground ("{0}: terminal selection colour" -f $entry.Name)
+        Assert-True ($entry.Blurb.Length -gt 0) ("{0}: theme list lost its blurb" -f $entry.Name)
+        Assert-True ($entry.Variant.Length -gt 0) ("{0}: theme list lost its variant" -f $entry.Name)
+    }
+    $info = Get-ZetaTheme -Name 'tokyo-night'
+    Assert-True ($null -ne $info.Surfaces.Editor) 'Get-ZetaTheme did not expose resolved surfaces'
+    $fallback = & $module { param($t) Get-ZetaThemeSurface -Theme $t } (& $module { Import-ZetaTheme -Name 'does-not-exist' -WarningAction SilentlyContinue })
+    Assert-Match '^#[0-9a-f]{6}$' $fallback.Editor.Command 'fallback editor role did not resolve'
+    Assert-Match '^#[0-9a-f]{6}$' $fallback.FileInfo.SymbolicLink 'fallback file-info role did not resolve'
+}
+
+Test-Case 'minimal custom themes do not break listing, preview or completion' {
+    $themeDir = Join-Path $env:ZETA_ROOT 'themes'
+    New-Item -ItemType Directory -Path $themeDir -Force | Out-Null
+    $path = Join-Path $themeDir 'minimal-test.json'
+    $doc = '{"name":"minimal-test","palette":{"bg":"#101010","text":"#eeeeee","accent":"#00ff00","ok":"#00cc00","warn":"#ffcc00","err":"#ff0000","info":"#00ccff"},"prompt":{"left":[{"segment":"dir","style":"plain","fg":"accent"}],"right":[{"segment":"clock","style":"plain","fg":"muted"}]}}'
+    try {
+        Set-Content -LiteralPath $path -Value $doc -Encoding UTF8
+        & $module { if ($script:ZetaThemeCache.ContainsKey('minimal-test')) { [void]$script:ZetaThemeCache.Remove('minimal-test') } }
+        $listed = @(Get-ZetaThemeList | Where-Object { $_.Name -eq 'minimal-test' })
+        Assert-Equal 1 $listed.Count 'minimal theme missing from theme list'
+        $info = Get-ZetaTheme -Name 'minimal-test'
+        Assert-Equal 'minimal-test' $info.Name 'minimal theme could not be inspected'
+        Assert-Match '^#[0-9a-f]{6}$' $info.Surfaces.Editor.Command 'minimal theme lost resolved surfaces'
+        $matches = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches)
+        Assert-True (@($matches | Where-Object { $_.CompletionText -eq 'minimal-test' }).Count -eq 1) 'minimal theme missing from zeta completion'
+        Assert-True (@($matches | Where-Object { $_.CompletionText -eq 'tokyo-night' }).Count -eq 1) 'one minimal theme broke other theme completions'
+        $direct = @((TabExpansion2 'Set-ZetaTheme -Name ' 20).CompletionMatches)
+        Assert-True (@($direct | Where-Object { $_.CompletionText -eq 'minimal-test' }).Count -eq 1) 'minimal theme missing from parameter completion'
+        $preview = [string](zeta theme preview minimal-test)
+        Assert-Match 'Theme: minimal-test' $preview 'minimal theme preview failed'
+    }
+    finally {
+        Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+        & $module { if ($script:ZetaThemeCache.ContainsKey('minimal-test')) { [void]$script:ZetaThemeCache.Remove('minimal-test') } }
+    }
 }
 
 # --- 3. colour pipeline -----------------------------------------------------------
@@ -615,6 +847,78 @@ Test-Case 'syntax highlighting accepts palette colours on this PSReadLine' {
     Assert-True (-not $rejectedEmpty) 'null theme should not report success'
 }
 
+Test-Case 'PSReadLine and PowerShell 7 get full theme roles and update on theme switch' {
+    $previous = [string](& $module { (Get-ZetaConfig).theme })
+    try {
+        & $module { $script:ZetaConfigCache = $null; Set-ZetaTheme -Name 'tokyo-night' -Confirm:$false | Out-Null }
+        $theme = & $module { Import-ZetaTheme -Name 'tokyo-night' }
+        $surface = & $module { param($t) Get-ZetaThemeSurface -Theme $t } $theme
+        $state = & $module { Get-ZetaEditorThemeState }
+        Assert-Equal 'tokyo-night' $state.Theme 'theme switch did not re-apply PSReadLine colours'
+        foreach ($token in @('Command', 'Parameter', 'String', 'Operator', 'Variable', 'Comment', 'Keyword', 'Number', 'Type', 'Member', 'Error', 'Selection', 'Default', 'Emphasis', 'ContinuationPrompt')) {
+            Assert-True ($state.Colors.ContainsKey($token)) ("PSReadLine token {0} was not applied" -f $token)
+        }
+        Assert-Match '38;2;' ([string]$state.Colors['Selection']) 'Selection lost its foreground ANSI sequence'
+        Assert-Match '48;2;' ([string]$state.Colors['Selection']) 'Selection lost its background ANSI sequence'
+        $options = $null
+        try {
+            if (-not (Get-Module PSReadLine)) { Import-Module PSReadLine -ErrorAction Stop }
+            $options = Get-PSReadLineOption -ErrorAction Stop
+        }
+        catch { }
+        $hasList = ($null -ne $options -and [bool]($options.PSObject.Properties['ListPredictionColor']))
+        if ($hasList) {
+            foreach ($token in @('InlinePrediction', 'ListPrediction', 'ListPredictionSelected', 'ListPredictionTooltip')) {
+                Assert-True ($state.Colors.ContainsKey($token)) ("completion token {0} was not applied" -f $token)
+            }
+            Assert-Match '48;2;' ([string]$state.Colors['ListPredictionSelected']) 'selected completion row lost its background ANSI sequence'
+        }
+        elseif ($state.Colors.ContainsKey('ListPrediction')) {
+            Assert-True $false 'ListPrediction should be gated off on this PSReadLine'
+        }
+        if (& $module { Test-ZetaPowerShellStyleSupport }) {
+            $mode = & $module { Get-ZetaAnsiMode }
+            $expectedErr = & $module { param($hex, $m) ConvertTo-ZetaAnsi -Hex $hex -Mode $m } $surface.Formatting.Error $mode
+            $expectedHeader = & $module { param($hex, $m) ConvertTo-ZetaAnsi -Hex $hex -Mode $m } $surface.Formatting.TableHeader $mode
+            $expectedScript = & $module { param($hex, $m) ConvertTo-ZetaAnsi -Hex $hex -Mode $m } $surface.FileInfo.Extensions['.ps1'] $mode
+            Assert-Equal $expectedErr $PSStyle.Formatting.Error 'PSStyle error colour was not themed'
+            Assert-Equal $expectedHeader $PSStyle.Formatting.TableHeader 'PSStyle table header was not themed'
+            Assert-Equal $expectedHeader $PSStyle.FileInfo.Directory 'PSStyle directory colour was not themed'
+            Assert-Equal $expectedScript $PSStyle.FileInfo.Extension['.ps1'] 'PSStyle script extension colour was not themed'
+        }
+        $completion = Get-ZetaCompletion
+        Assert-Equal 'tokyo-night' $completion.Theme 'completion state did not report the active theme'
+        Assert-Equal $surface.Completion.ListPredictionSelected $completion.CompletionColors.ListPredictionSelected 'completion state lost its menu colours'
+
+        $previousColor = $env:ZETA_COLOR
+        try {
+            $env:ZETA_COLOR = 'none'
+            & $module { $script:ZetaHooksInstalled = $false; Enable-ZetaPromptHooks }
+            $idleState = & $module { Get-ZetaEditorThemeState }
+            Assert-Equal '' $idleState.Theme 'plain colour mode left stale editor theme state'
+            Assert-Equal '' $idleState.StyleTheme 'plain colour mode left stale PSStyle state'
+            Assert-Equal 0 @($idleState.Tokens).Count 'plain colour mode kept applied editor tokens'
+        }
+        finally {
+            $env:ZETA_COLOR = $previousColor
+            & $module { $script:ZetaHooksInstalled = $false; Enable-ZetaPromptHooks }
+        }
+        $syntaxBefore = [bool](& $module { (Get-ZetaConfig).features.syntaxHighlighting })
+        try {
+            & $module { [void](Get-ZetaConfig); $script:ZetaConfigCache.features.syntaxHighlighting = $false; $script:ZetaHooksInstalled = $false; Enable-ZetaPromptHooks }
+            $disabledState = & $module { Get-ZetaEditorThemeState }
+            Assert-Equal '' $disabledState.Theme 'disabled syntax highlighting left stale editor state'
+            Assert-Equal '' $disabledState.StyleTheme 'disabled syntax highlighting left stale PSStyle state'
+        }
+        finally {
+            & $module { param($value) $script:ZetaConfigCache.features.syntaxHighlighting = $value; $script:ZetaHooksInstalled = $false; Enable-ZetaPromptHooks } $syntaxBefore
+        }
+    }
+    finally {
+        if ($previous) { & $module { param($n) $script:ZetaConfigCache = $null; Set-ZetaTheme -Name $n -Confirm:$false | Out-Null } $previous }
+    }
+}
+
 Test-Case 'shell inventory reports what is installed' {
     $shells = @(Get-ZetaShell)
     Assert-True ($shells.Count -ge 3) 'expected pwsh / powershell / bash entries'
@@ -699,6 +1003,215 @@ Test-Case 'bash half of the theme is generated and valid' {
     $content = Get-Content -LiteralPath $themeFile -Raw
     Assert-Match "ZETA_THEME='tokyo-night'" $content
     Assert-Match 'ZETA_SEG_dir_BG=' $content
+    Assert-Match "ZETA_PALETTE_ACCENT='#7aa2f7'" $content 'bash palette lost the accent colour'
+    Assert-Match 'ZETA_ANSI_INFO=' $content 'bash palette lost info ANSI'
+    Assert-Match 'ZETA_ANSI_MAGENTA=' $content 'bash palette lost magenta ANSI'
+    Assert-Match "ZETA_THEME_COMP_PREFIX_SGR='38;2;" $content 'bash theme lost the completion prefix colour'
+    Assert-Match "ZETA_THEME_COMP_ITEM_SGR='38;2;" $content 'bash theme lost the completion item colour'
+    Assert-Match "ZETA_CONFIG_KEYS='.*features\.completion" $content 'bash theme lost the config key list'
+    Assert-Match "ZETA_CONFIG_CHOICES='.*features\.completion=tab menu predictive" $content 'bash theme lost config value choices'
+}
+
+Test-Case 'bash Tab completion follows the theme and keeps user colours' {
+    $bash = & $module { Get-ZetaBashPath }
+    if (-not $bash) { return }
+    $runtime = (Resolve-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Shell/zeta.bash')).Path
+    $themesDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Themes'
+    $pluginsDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'src/Plugins'
+    $themeA = & $module { Export-ZetaBashTheme -ThemeName 'tokyo-night' -Path (Join-Path $env:TEMP ('zeta-comp-a-' + [Guid]::NewGuid().ToString('N') + '.bash')) }
+    $themeB = & $module { Export-ZetaBashTheme -ThemeName 'nord' -Path (Join-Path $env:TEMP ('zeta-comp-b-' + [Guid]::NewGuid().ToString('N') + '.bash')) }
+    $previousColor = $env:ZETA_COLOR
+    try {
+        $env:ZETA_COLOR = 'none'
+        $themeC = & $module { Export-ZetaBashTheme -ThemeName 'zeta' -Path (Join-Path $env:TEMP ('zeta-comp-c-' + [Guid]::NewGuid().ToString('N') + '.bash')) }
+    }
+    finally { $env:ZETA_COLOR = $previousColor }
+    $userInputrc = Join-Path $env:TEMP ('zeta-inputrc-' + [Guid]::NewGuid().ToString('N'))
+    Set-Content -LiteralPath $userInputrc -Value 'set colored-stats off' -Encoding ASCII
+    $posix = { param($p) & $module { param($x) ConvertTo-ZetaPosixPath -Path $x } $p }
+    $expectedInputrc = & $posix ($themeA + '.inputrc')
+    $userInputrcPosix = & $posix $userInputrc
+    $sgr = {
+        param($themeName, $role)
+        & $module {
+            param($n, $r)
+            $surface = Get-ZetaThemeSurface -Theme (Import-ZetaTheme -Name $n)
+            $ansi = ConvertTo-ZetaAnsi -Hex ([string]$surface.Completion[$r]) -Mode 'truecolor'
+            $ansi.Substring(2, $ansi.Length - 3)
+        } $themeName $role
+    }
+    $tokyoPrefix = & $sgr 'tokyo-night' 'ListPredictionSelected'
+    $tokyoItem = & $sgr 'tokyo-night' 'ListPrediction'
+    $nordPrefix = & $sgr 'nord' 'ListPredictionSelected'
+    $nordItem = & $sgr 'nord' 'ListPrediction'
+    Assert-True ($tokyoPrefix -ne $nordPrefix -and $tokyoItem -ne $nordItem) 'test themes share the same completion SGR'
+
+    $script = @'
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+export ZETA_THEME_FILE='__THEME_A__'
+export ZETA_THEMES_DIR='__THEMES__'
+export ZETA_PLUGINS_DIR='__PLUGINS__'
+export LS_COLORS='di=01;34:*.tar=01;31'
+export INPUTRC='__USER_INPUTRC__'
+. '__RUNTIME__'
+
+printf 'inputrc=%s\n' "$INPUTRC"
+printf 'inputrc-content=%s\n' "$(tr '\n' '|' < "$INPUTRC")"
+printf 'complete=%s\n' "$(complete -p zeta 2>/dev/null)"
+COMP_WORDS=(zeta ''); COMP_CWORD=1; __zeta_complete; printf 'root=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta theme set ''); COMP_CWORD=3; __zeta_complete; printf 'themes=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config get ''); COMP_CWORD=3; __zeta_complete; printf 'keys=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set features.completion ''); COMP_CWORD=4; __zeta_complete; printf 'choices=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set features.banner ''); COMP_CWORD=4; __zeta_complete; printf 'bools=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set features.syntaxHighlighting ''); COMP_CWORD=4; __zeta_complete; printf 'camelBools=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set prompt.exitCode ''); COMP_CWORD=4; __zeta_complete; printf 'exitBools=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set features.syntaxhighlighting ''); COMP_CWORD=4; __zeta_complete; printf 'lowerBools=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config get features.syntaxh); COMP_CWORD=3; __zeta_complete; printf 'partialKey=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta config set theme ''); COMP_CWORD=4; __zeta_complete; printf 'themevalue=%s\n' "${COMPREPLY[*]}"
+COMP_WORDS=(zeta plugin add ''); COMP_CWORD=3; __zeta_complete; printf 'plugins=%s\n' "${COMPREPLY[*]}"
+printf 'ls=%s\n' "$LS_COLORS"
+printf 'managed=%s\n' "$__zeta_comp_managed"
+
+LS_COLORS="di=01;34:*readline-colored-completion-prefix=01;31:*.readline-colored-completion-prefix=$ZETA_THEME_COMP_PREFIX_SGR"
+__zeta_completion_colors
+printf 'mixedPrefix=%s\n' "$LS_COLORS"
+
+LS_COLORS="di=01;34:fi=01;31:fi=$ZETA_THEME_COMP_ITEM_SGR"
+__zeta_completion_colors
+printf 'mixedFi=%s\n' "$LS_COLORS"
+
+LS_COLORS='di=01;34:fi=01;31:fi=02;32'
+unset __zeta_comp_managed
+__zeta_completion_colors
+printf 'dupFi=%s\n' "$LS_COLORS"
+
+LS_COLORS='di=01;34:*.readline-colored-completion-prefix=04;36:fi=05;37'
+unset __zeta_comp_managed
+__zeta_completion_colors
+printf 'owned=%s\n' "$LS_COLORS"
+
+LS_COLORS='di=01;34:no=02;32'
+unset __zeta_comp_managed
+__zeta_completion_colors
+printf 'userNo=%s\n' "$LS_COLORS"
+
+LS_COLORS='di=01;34'
+unset __zeta_comp_managed
+ZETA_COMP_PREFIX_COLOR='01;35'
+ZETA_COMP_ITEM_COLOR='01;33'
+__zeta_completion_colors
+printf 'override=%s\n' "$LS_COLORS"
+unset ZETA_COMP_PREFIX_COLOR ZETA_COMP_ITEM_COLOR
+
+LS_COLORS='di=01;34'
+unset __zeta_comp_managed
+__zeta_completion_colors
+ZETA_THEME_FILE='__THEME_B__'
+__zeta_theme_stamp=0
+__zeta_theme_check
+printf 'switched=%s\n' "$LS_COLORS"
+( ZETA_THEME_FILE='__THEME_A__'; __zeta_theme_stamp=0; __zeta_theme_check; printf 'nested=%s\n' "$LS_COLORS" )
+
+ZETA_THEME_FILE='__THEME_C__'
+__zeta_theme_stamp=0
+__zeta_theme_check
+printf 'plain=%s\n' "$LS_COLORS"
+printf 'plain-inputrc=%s\n' "$(tr '\n' '|' < "$INPUTRC")"
+'@
+    $script = $script.Replace('__THEME_A__', (& $posix $themeA))
+    $script = $script.Replace('__THEME_B__', (& $posix $themeB))
+    $script = $script.Replace('__THEME_C__', (& $posix $themeC))
+    $script = $script.Replace('__USER_INPUTRC__', $userInputrcPosix)
+    $script = $script.Replace('__THEMES__', (& $posix $themesDir))
+    $script = $script.Replace('__PLUGINS__', (& $posix $pluginsDir))
+    $script = $script.Replace('__RUNTIME__', (& $posix $runtime))
+
+    $probe = Join-Path $env:TEMP ('zeta-complete-' + [Guid]::NewGuid().ToString('N') + '.sh')
+    [System.IO.File]::WriteAllText($probe, $script.Replace("`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    try {
+        $lines = @(& $bash (& $posix $probe) 2>$null)
+        $out = $lines -join "`n"
+        Assert-Match ("(?m)^inputrc={0}$" -f [regex]::Escape($expectedInputrc)) $out 'generated inputrc was not selected'
+        $inputrcLine = @($lines | Where-Object { $_ -like 'inputrc-content=*' })[0]
+        Assert-Match '^inputrc-content=# zeta inputrc\|set colored-stats on\|set colored-completion-prefix on\|\$include ' $inputrcLine 'generated inputrc did not enable colours before including the user inputrc'
+        Assert-Match ([regex]::Escape($userInputrcPosix)) $inputrcLine 'generated inputrc did not include the user inputrc'
+        Assert-Match 'complete=complete -F __zeta_complete zeta' $out 'bash completion was not registered'
+        Assert-Match '(?m)^root=.*\btheme\b' $out 'root commands were not completed'
+        Assert-Match '(?m)^themes=.*\btokyo-night\b' $out 'theme names were not completed'
+        Assert-Match '(?m)^keys=.*\bfeatures\.completion\b' $out 'config keys were not completed'
+        Assert-Match '(?m)^choices=.*\bpredictive\b' $out 'config choices were not completed'
+        Assert-Match '(?m)^bools=.*\btrue\b.*\bfalse\b' $out 'boolean values were not completed'
+        Assert-Match '(?m)^camelBools=.*\btrue\b.*\bfalse\b' $out 'camelCase boolean values were not completed'
+        Assert-Match '(?m)^exitBools=.*\btrue\b.*\bfalse\b' $out 'prompt.exitCode values were not completed'
+        Assert-Match '(?m)^lowerBools=.*\btrue\b.*\bfalse\b' $out 'lowercase boolean key values were not completed'
+        Assert-Match '(?m)^partialKey=.*\bfeatures\.syntaxHighlighting\b' $out 'lowercase partial camelCase key was not completed'
+        Assert-Match '(?m)^themevalue=.*\btokyo-night\b' $out 'config set theme did not complete themes'
+        Assert-Match '(?m)^plugins=.*\bgit\b' $out 'plugin names were not completed'
+        Assert-True ($out.IndexOf([char]27) -lt 0) 'completion candidates contained ANSI escapes'
+        $lsLine = @($lines | Where-Object { $_ -like 'ls=*' })[0]
+        Assert-True ($null -ne $lsLine) 'LS_COLORS was not reported'
+        Assert-Match ([regex]::Escape('di=01;34')) $lsLine 'user LS_COLORS entry was lost'
+        Assert-Match ([regex]::Escape('*.tar=01;31')) $lsLine 'user LS_COLORS extension was lost'
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$tokyoPrefix")) $lsLine 'theme completion prefix colour missing'
+        Assert-Match ([regex]::Escape("fi=$tokyoItem")) $lsLine 'theme completion item colour missing'
+        $managedLine = @($lines | Where-Object { $_ -like 'managed=*' })[0]
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$tokyoPrefix")) $managedLine 'managed LS_COLORS entries were not recorded'
+        Assert-Match ([regex]::Escape("fi=$tokyoItem")) $managedLine 'managed fi entry was not recorded'
+        $mixedPrefixLine = @($lines | Where-Object { $_ -like 'mixedPrefix=*' })[0]
+        Assert-Match ([regex]::Escape('*readline-colored-completion-prefix=01;31')) $mixedPrefixLine 'user prefix spelling was overwritten'
+        Assert-True ($mixedPrefixLine -notmatch [regex]::Escape("*.readline-colored-completion-prefix=$tokyoPrefix")) 'Zeta kept its other prefix spelling over the user prefix'
+        $mixedFiLine = @($lines | Where-Object { $_ -like 'mixedFi=*' })[0]
+        Assert-Match ([regex]::Escape('fi=01;31')) $mixedFiLine 'user fi before Zeta fi was overwritten'
+        Assert-True ($mixedFiLine -notmatch [regex]::Escape("fi=$tokyoItem")) 'Zeta kept its fi over the user fi'
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$tokyoPrefix")) $mixedFiLine 'theme prefix colour missing with user fi'
+        $dupFiLine = @($lines | Where-Object { $_ -like 'dupFi=*' })[0]
+        Assert-Match ([regex]::Escape('fi=01;31')) $dupFiLine 'first duplicate user fi was lost'
+        Assert-Match ([regex]::Escape('fi=02;32')) $dupFiLine 'second duplicate user fi was lost'
+        Assert-True ($dupFiLine -notmatch [regex]::Escape("fi=$tokyoItem")) 'Zeta added fi over duplicate user fi'
+        $ownedLine = @($lines | Where-Object { $_ -like 'owned=*' })[0]
+        Assert-Match ([regex]::Escape('04;36')) $ownedLine 'user-owned completion prefix colour was overwritten'
+        Assert-Match ([regex]::Escape('fi=05;37')) $ownedLine 'user-owned item colour was overwritten'
+        Assert-True ($ownedLine -notmatch [regex]::Escape($tokyoPrefix)) 'theme prefix colour replaced the user-owned prefix colour'
+        Assert-True ($ownedLine -notmatch [regex]::Escape($tokyoItem)) 'theme item colour replaced the user-owned item colour'
+        $noLine = @($lines | Where-Object { $_ -like 'userNo=*' })[0]
+        Assert-Match ([regex]::Escape('no=02;32')) $noLine 'user no colour was lost'
+        Assert-True ($noLine -notmatch 'fi=') 'Zeta added fi over the user no colour'
+        Assert-True ($noLine -notmatch [regex]::Escape($tokyoItem)) 'theme item colour replaced the user no colour'
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$tokyoPrefix")) $noLine 'theme prefix colour missing with user no colour'
+        $overrideLine = @($lines | Where-Object { $_ -like 'override=*' })[0]
+        Assert-Match ([regex]::Escape('01;35')) $overrideLine 'ZETA_COMP_PREFIX_COLOR was not used'
+        Assert-Match ([regex]::Escape('fi=01;33')) $overrideLine 'ZETA_COMP_ITEM_COLOR was not used'
+        Assert-True ($overrideLine -notmatch [regex]::Escape($tokyoPrefix)) 'theme prefix colour replaced ZETA_COMP_PREFIX_COLOR'
+        Assert-True ($overrideLine -notmatch [regex]::Escape($tokyoItem)) 'theme item colour replaced ZETA_COMP_ITEM_COLOR'
+        $switchedLine = @($lines | Where-Object { $_ -like 'switched=*' })[0]
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$nordPrefix")) $switchedLine 'theme switch did not update the completion prefix colour'
+        Assert-Match ([regex]::Escape("fi=$nordItem")) $switchedLine 'theme switch did not update the completion item colour'
+        Assert-True ($switchedLine -notmatch [regex]::Escape($tokyoPrefix)) 'old prefix colour stayed after a theme switch'
+        Assert-True ($switchedLine -notmatch [regex]::Escape($tokyoItem)) 'old item colour stayed after a theme switch'
+        Assert-Match ([regex]::Escape('di=01;34')) $switchedLine 'theme switch lost the user LS_COLORS entry'
+        $nestedLine = @($lines | Where-Object { $_ -like 'nested=*' })[0]
+        Assert-Match ([regex]::Escape("*readline-colored-completion-prefix=$tokyoPrefix")) $nestedLine 'nested shell did not replace inherited Zeta prefix entries'
+        Assert-Match ([regex]::Escape("fi=$tokyoItem")) $nestedLine 'nested shell did not replace inherited Zeta fi entry'
+        Assert-True ($nestedLine -notmatch [regex]::Escape($nordPrefix)) 'nested shell kept the old theme prefix colour'
+        Assert-True ($nestedLine -notmatch [regex]::Escape($nordItem)) 'nested shell kept the old theme item colour'
+        $plainLine = @($lines | Where-Object { $_ -like 'plain=*' })[0]
+        Assert-Equal 'plain=di=01;34' $plainLine 'plain colour mode kept completion colours'
+        $plainInputrc = @($lines | Where-Object { $_ -like 'plain-inputrc=*' })[0]
+        Assert-True ($plainInputrc -notmatch 'set colored-stats on') 'plain colour mode kept readline colour options on'
+        Assert-Match ([regex]::Escape($userInputrcPosix)) $plainInputrc 'plain colour mode dropped the user inputrc include'
+    }
+    finally {
+        Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $themeA -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $themeB -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $themeC -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath ($themeA + '.inputrc') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath ($themeB + '.inputrc') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath ($themeC + '.inputrc') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $userInputrc -Force -ErrorAction SilentlyContinue
+        & $module { Export-ZetaBashTheme -ThemeName 'zeta' | Out-Null }
+    }
 }
 
 Test-Case 'bash and PowerShell render the same prompt text' {
@@ -735,33 +1248,10 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
     try {
         $repos = @{}
         foreach ($kind in @('dirty', 'clean')) {
-            $repoRoot = Join-Path $parityRoot $kind
-            $repoDir = Join-Path $repoRoot 'alpha/beta'
-            New-Item -ItemType Directory -Path $repoDir -Force | Out-Null
-            Push-Location -LiteralPath $repoRoot
-            try {
-                & git init -q 2>$null
-                if ($LASTEXITCODE -ne 0) { throw ("could not create the {0} git fixture (init failed)" -f $kind) }
-                'first' | Set-Content -LiteralPath (Join-Path $repoRoot 'a.txt') -Encoding UTF8
-                & git -c 'user.email=test@zeta.local' -c 'user.name=Zeta Test' add . 2>$null
-                & git -c 'user.email=test@zeta.local' -c 'user.name=Zeta Test' -c 'commit.gpgsign=false' commit -qm 'init' 2>$null
-                if ($LASTEXITCODE -ne 0) { throw ("could not create the {0} git fixture (commit failed)" -f $kind) }
-            }
-            finally { Pop-Location }
-            if ($kind -eq 'dirty') { 'second' | Add-Content -LiteralPath (Join-Path $repoRoot 'a.txt') -Encoding UTF8 }
-            $branch = [string](& git -C $repoRoot rev-parse --abbrev-ref HEAD 2>$null | Select-Object -First 1)
-            Assert-True (-not [string]::IsNullOrWhiteSpace($branch)) ("{0} git fixture has no branch" -f $kind)
-            $repos[$kind] = @{ Dir = $repoDir; Branch = $branch }
+            $repos[$kind] = New-ZetaParityGitFixture -Root $parityRoot -Kind $kind
         }
 
-        # Clear ambient segment inputs so every machine renders the same segments.
-        $segmentEnv = @{
-            VIRTUAL_ENV         = $null
-            AWS_PROFILE         = $null
-            AWS_DEFAULT_PROFILE = $null
-            DOCKER_CONTEXT      = $null
-            KUBECONFIG          = (Join-Path $parityRoot 'no-kube-config')
-        }
+        $segmentEnv = Get-ZetaParityEnvironment -Root $parityRoot
         $states = @(
             @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 100 },
             @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60 }
@@ -798,6 +1288,109 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
                     if ($rawPs.Contains([string]$ansi)) { $usesPalette = $true; break }
                 }
                 Assert-True $usesPalette ("theme '{0}' did not use its own palette colours" -f $name)
+            }
+        }
+    }
+    finally {
+        if ($null -eq $previousNoBattery) { Remove-Item -LiteralPath 'Env:ZETA_NO_BATTERY' -ErrorAction SilentlyContinue }
+        else { $env:ZETA_NO_BATTERY = $previousNoBattery }
+        Remove-Item -LiteralPath $parityRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Test-Case 'every shipped theme matches in bash and PowerShell with block styles' {
+    $bash = & $module { Get-ZetaBashPath }
+    if (-not $bash) { return }
+
+    $themes = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' } | Sort-Object Name)
+    Assert-True ($themes.Count -ge 7) ("expected >= 7 shipped themes, found {0}" -f $themes.Count)
+    $conflict = & $module { Get-ZetaGlyph 'conflict' }
+    $branchGlyph = & $module { Get-ZetaGlyph 'branch' }
+
+    $parityRoot = Join-Path $HOME ('.zeta-block-parity-' + [Guid]::NewGuid().ToString('N'))
+    $themeDir = Join-Path $env:ZETA_ROOT 'themes'
+    New-Item -ItemType Directory -Path $themeDir -Force | Out-Null
+    $previousNoBattery = $env:ZETA_NO_BATTERY
+    $env:ZETA_NO_BATTERY = '1'
+    try {
+        $repos = @{}
+        foreach ($kind in @('dirty', 'clean')) {
+            $repos[$kind] = New-ZetaParityGitFixture -Root $parityRoot -Kind $kind
+        }
+        $segmentEnv = Get-ZetaParityEnvironment -Root $parityRoot
+        $states = @(
+            @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 100 },
+            @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60 }
+        )
+
+        foreach ($theme in $themes) {
+            $name = $theme.Name
+            $variantName = 'parity-block-' + $name
+            $variantPath = Join-Path $themeDir ($variantName + '.json')
+            try {
+                [void](New-ZetaParityBlockTheme -SourcePath $theme.Path -Name $variantName -DestinationPath $variantPath)
+                $variantDef = & $module { param($n) Import-ZetaTheme -Name $n } $variantName
+                $clock = @($variantDef.prompt.right | Where-Object { $_.segment -eq 'clock' })[0]
+                Assert-True ($null -ne $clock) ("theme '{0}' has no clock segment to check block padding" -f $name)
+                $clockBgHex = & $module { param($t, $value) Resolve-ZetaColor -Value $value -Theme $t } $variantDef $clock.bg
+
+                foreach ($mode in @('truecolor', '256', '16')) {
+                    $clockBgAnsi = & $module { param($hex, $m) ConvertTo-ZetaAnsi -Hex $hex -Background -Mode $m } $clockBgHex $mode
+                    $paletteAnsi = & $module {
+                        param($t, $m)
+                        $found = @()
+                        foreach ($hex in $t.palette.Values) {
+                            $found += ConvertTo-ZetaAnsi -Hex $hex -Mode $m
+                            $found += ConvertTo-ZetaAnsi -Hex $hex -Background -Mode $m
+                        }
+                        $found
+                    } $variantDef $mode
+
+                    foreach ($state in $states) {
+                        $repo = $repos[$state.Kind]
+                        $result = Invoke-ZetaParityPrompt -ThemeName $variantName -ColorMode $mode -Width ([int]$state.Width) -WorkingDirectory $repo.Dir -Elevated ([bool]$state.Elevated) -UserName ([string]$state.UserName) -ClearSsh -Failed:([bool]$state.Failed) -Environment $segmentEnv
+                        $rawPs = $result.ComparableColorPowerShell
+                        $rawBash = $result.ComparableColorBash
+                        Assert-Equal $rawPs $rawBash ("bash and PowerShell block layout/colour diverged for theme '{0}' ({1} state, {2} mode)" -f $name, $state.Kind, $mode)
+                        Assert-True ($rawPs.IndexOf([char]27) -ge 0) ("block theme '{0}' rendered without ANSI colour ({1} mode)" -f $name, $mode)
+                        if ($mode -eq '256') {
+                            Assert-Match '\[(?:38|48);5;\d+m' $rawPs ("PowerShell block theme '{0}' did not quantise to 256 colours" -f $name)
+                            Assert-True ($rawPs -notmatch '\[(?:38|48);2;') ("PowerShell block theme '{0}' kept truecolor in 256 mode" -f $name)
+                            Assert-True ($rawBash -notmatch '\[(?:38|48);2;') ("bash block theme '{0}' kept truecolor in 256 mode" -f $name)
+                        }
+                        elseif ($mode -eq '16') {
+                            Assert-True ($rawPs -notmatch '\[(?:38|48);(?:2|5);') ("PowerShell block theme '{0}' kept extended colour in 16 mode" -f $name)
+                            Assert-True ($rawBash -notmatch '\[(?:38|48);(?:2|5);') ("bash block theme '{0}' kept extended colour in 16 mode" -f $name)
+                        }
+                        Assert-True ($rawPs.Contains($clockBgAnsi)) ("PowerShell block theme '{0}' did not render the clock as a block ({1} mode)" -f $name, $mode)
+                        Assert-True ($rawBash.Contains($clockBgAnsi)) ("bash block theme '{0}' did not render the clock as a block ({1} mode)" -f $name, $mode)
+                        Assert-True ($result.PlainPowerShell.Contains("$branchGlyph $($repo.Branch)")) ("block theme '{0}' ({1} state) lost the git segment" -f $name, $state.Kind)
+                        if ($state.Failed) {
+                            Assert-True ($result.PlainPowerShell.Contains('zeta-admin')) ("block theme '{0}' lost the admin context" -f $name)
+                            Assert-True ($result.PlainPowerShell.Contains("$conflict 1")) ("block theme '{0}' lost the failed status" -f $name)
+                        }
+
+                        $usesPalette = $false
+                        foreach ($ansi in @($paletteAnsi)) {
+                            if ($rawPs.Contains([string]$ansi)) { $usesPalette = $true; break }
+                        }
+                        Assert-True $usesPalette ("block theme '{0}' did not use its own palette colours ({1} mode)" -f $name, $mode)
+                    }
+                }
+
+                # Plain colour mode still keeps block padding and the same right-side spacing.
+                $dirtyRepo = $repos['dirty']
+                $noneResult = Invoke-ZetaParityPrompt -ThemeName $variantName -ColorMode 'none' -Width 100 -WorkingDirectory $dirtyRepo.Dir -Elevated $true -UserName 'zeta-admin' -ClearSsh -Failed -Environment $segmentEnv
+                $nonePs = $noneResult.ComparableColorPowerShell
+                $noneBash = $noneResult.ComparableColorBash
+                Assert-Equal $nonePs $noneBash ("bash and PowerShell block layout diverged for theme '{0}' (none colour mode)" -f $name)
+                Assert-True ($nonePs.IndexOf([char]27) -lt 0) ("block theme '{0}' emitted ANSI with colour disabled" -f $name)
+                $noneLine = @($nonePs -split "`n")[0]
+                Assert-Equal 100 $noneLine.Length ("block theme '{0}' plain first line has {1} cells, expected 100" -f $name, $noneLine.Length)
+            }
+            finally {
+                Remove-Item -LiteralPath $variantPath -Force -ErrorAction SilentlyContinue
+                & $module { param($n) [void]$script:ZetaThemeCache.Remove($n) } $variantName
             }
         }
     }
@@ -1230,6 +1823,16 @@ Test-Case 'studio serves, saves and republishes the theme' {
         $state = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/state?token={1}" -f $studio.Port, $studio.Token) -TimeoutSec 5
         Assert-True (@($state.themes).Count -ge 6) 'theme list missing'
 
+        $themeApi = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/theme?name=nova&token={1}" -f $studio.Port, $studio.Token) -TimeoutSec 5
+        Assert-Equal '#8b5cf6' ([string]$themeApi.surfaces.Completion.ListPrediction) 'studio theme API lost completion surfaces'
+        Assert-Equal '#ff3b6b' ([string]$themeApi.surfaces.Formatting.Error) 'studio theme API lost formatting surfaces'
+        Assert-Equal '#00e5ff' ([string]$themeApi.surfaces.Terminal.tabColor) 'studio theme API lost terminal surfaces'
+
+        $previewBody = @{ name = 'nova'; palette = @{ accent = '#ff2e97' } } | ConvertTo-Json -Depth 5
+        $preview = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/preview?token={1}" -f $studio.Port, $studio.Token) -Method Post -ContentType 'application/json' -Body $previewBody -TimeoutSec 5
+        Assert-Equal '#ff2e97' ([string]$preview.surfaces.Editor.Command) 'live studio preview did not use the posted accent'
+        Assert-Equal '#ff2e97' ([string]$preview.surfaces.Completion.ListPredictionSelected) 'live studio preview did not use the posted accent for completion'
+
         $payload = @{ name = 'studio-test'; palette = @{ accent = '#ff2e97'; bg = '#101018' } } | ConvertTo-Json -Depth 5
         $saved = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/save?token={1}" -f $studio.Port, $studio.Token) -Method Post -ContentType 'application/json' -Body $payload -TimeoutSec 5
         Assert-True $saved.ok 'save rejected'
@@ -1238,6 +1841,24 @@ Test-Case 'studio serves, saves and republishes the theme' {
         $bashTheme = Get-Content -LiteralPath $env:ZETA_BASH_THEME_FILE -Raw
         Assert-Match "ZETA_THEME='studio-test'" $bashTheme 'bash view was not recompiled'
 
+        $themesDir = Join-Path $env:ZETA_ROOT 'themes'
+        New-Item -ItemType Directory -Path $themesDir -Force | Out-Null
+        $metaPath = Join-Path $themesDir 'studio-meta.json'
+        $metaSeed = @{
+            name = 'studio-meta'
+            meta = @{ variant = 'light'; blurb = 'Keep this blurb'; author = 'Tester' }
+            palette = @{ bg = '#101010'; surface = '#202020'; surface2 = '#303030'; text = '#f0f0f0'; muted = '#808080'; accent = '#00ff00'; ok = '#00cc00'; warn = '#ffcc00'; err = '#ff0000'; info = '#00ccff'; magenta = '#cc00ff'; cyan = '#00ffff' }
+            prompt = @{ left = @(@{ segment = 'dir'; style = 'plain'; fg = 'accent' }); right = @() }
+        } | ConvertTo-Json -Depth 8
+        Set-Content -LiteralPath $metaPath -Value $metaSeed -Encoding UTF8
+        & $module { if ($script:ZetaThemeCache.ContainsKey('studio-meta')) { [void]$script:ZetaThemeCache.Remove('studio-meta') } }
+        $metaBody = @{ name = 'studio-meta'; palette = @{ accent = '#112233' } } | ConvertTo-Json -Depth 5
+        $metaSaved = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/save?token={1}" -f $studio.Port, $studio.Token) -Method Post -ContentType 'application/json' -Body $metaBody -TimeoutSec 5
+        $metaAfter = Get-Content -LiteralPath $metaSaved.path -Raw | ConvertFrom-Json
+        Assert-Equal 'Keep this blurb' ([string]$metaAfter.meta.blurb) 'studio save lost the theme blurb'
+        Assert-Equal 'light' ([string]$metaAfter.meta.variant) 'studio save lost the theme variant'
+        Assert-Equal 'Tester' ([string]$metaAfter.meta.author) 'studio save lost the theme author'
+
         $activateBody = @{ name = 'studio-test' } | ConvertTo-Json
         $null = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/activate?token={1}" -f $studio.Port, $studio.Token) -Method Post -ContentType 'application/json' -Body $activateBody -TimeoutSec 5
         Assert-Equal 'studio-test' (& $module { (Get-ZetaConfig -Refresh).theme }) 'activate did not persist'
@@ -1245,7 +1866,10 @@ Test-Case 'studio serves, saves and republishes the theme' {
     finally {
         Stop-ZetaThemeStudio
         [void](Set-ZetaTheme -Name 'zeta' -Confirm:$false)
-        Remove-Item -LiteralPath (Join-Path (Join-Path $env:ZETA_ROOT 'themes') 'studio-test.json') -Force -ErrorAction SilentlyContinue
+        $themesDir = Join-Path $env:ZETA_ROOT 'themes'
+        Remove-Item -LiteralPath (Join-Path $themesDir 'studio-test.json') -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Join-Path $themesDir 'studio-meta.json') -Force -ErrorAction SilentlyContinue
+        & $module { if ($script:ZetaThemeCache.ContainsKey('studio-meta')) { [void]$script:ZetaThemeCache.Remove('studio-meta') } }
     }
 }
 
@@ -1457,12 +2081,151 @@ Test-Case 'zeta arguments complete commands, themes and shells' {
     Assert-True ($commands -contains 'dash') 'dash command was not completed'
     $sub = @((TabExpansion2 'zeta theme ' 11).CompletionMatches | ForEach-Object { $_.CompletionText })
     Assert-True ($sub -contains 'set') 'theme subcommands were not completed'
+    Assert-True ($sub -contains 'preview') 'theme preview subcommand was not completed'
     $dash = @((TabExpansion2 'zeta dash ' 10).CompletionMatches | ForEach-Object { $_.CompletionText })
     Assert-True ($dash -contains 'watch') 'dash actions were not completed'
     $themes = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches | ForEach-Object { $_.CompletionText })
     Assert-True ($themes -contains 'tokyo-night') 'theme names were not completed'
     $shells = @((TabExpansion2 'zeta shell ' 11).CompletionMatches | ForEach-Object { $_.CompletionText })
     Assert-True ($shells -contains 'bash') 'shell names were not completed'
+}
+
+Test-Case 'zeta completion adds theme descriptions, active markers and config values' {
+    $active = [string](Get-ZetaTheme).Name
+    $matches = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches)
+    $tokyo = @($matches | Where-Object { $_.CompletionText -eq 'tokyo-night' })[0]
+    Assert-True ($null -ne $tokyo) 'tokyo-night not completed'
+    Assert-Match 'Tokyo' ([string]$tokyo.ToolTip) 'theme tooltip missing its description'
+    $activeMatch = @($matches | Where-Object { $_.CompletionText -eq $active })[0]
+    Assert-True ($null -ne $activeMatch) 'active theme was not completed'
+    Assert-Match 'active' ([string]$activeMatch.ListItemText) 'active theme was not marked in the menu'
+    Assert-Match 'active' ([string]$activeMatch.ToolTip) 'active theme tooltip did not say active'
+    $root = @((TabExpansion2 'zeta ' 5).CompletionMatches)
+    $nova = @($root | Where-Object { $_.CompletionText -eq 'nova' })[0]
+    Assert-True ($null -ne $nova) 'nova command not completed'
+    Assert-Equal 'Command' ([string]$nova.ResultType) 'root commands should use Command result type'
+    Assert-Match 'NOVA' ([string]$nova.ToolTip) 'root command tooltip missing'
+    $direct = @((TabExpansion2 'Set-ZetaTheme -Name ' 20).CompletionMatches)
+    Assert-True (@($direct | Where-Object { $_.CompletionText -eq 'nord' }).Count -eq 1) 'Set-ZetaTheme -Name did not complete themes'
+    $directTokyo = @($direct | Where-Object { $_.CompletionText -eq 'tokyo-night' })[0]
+    Assert-Match 'Tokyo' ([string]$directTokyo.ToolTip) 'parameter completer lost theme descriptions'
+    $getDirect = @((TabExpansion2 'Get-ZetaTheme -Name ' 20).CompletionMatches)
+    Assert-True (@($getDirect | Where-Object { $_.CompletionText -eq 'nova' }).Count -eq 1) 'Get-ZetaTheme -Name did not complete themes'
+    $keys = @((TabExpansion2 'zeta config get ' 16).CompletionMatches)
+    $keyMatch = @($keys | Where-Object { $_.CompletionText -eq 'features.completion' })[0]
+    Assert-True ($null -ne $keyMatch) 'config keys were not completed'
+    Assert-Equal 'ParameterName' ([string]$keyMatch.ResultType) 'config keys should use ParameterName result type'
+    $values = @((TabExpansion2 'zeta config set features.completion ' 36).CompletionMatches | ForEach-Object { $_.CompletionText })
+    Assert-True ($values -contains 'predictive') 'config set did not complete completion modes'
+    $boolValues = @((TabExpansion2 'zeta config set features.banner ' 32).CompletionMatches | ForEach-Object { $_.CompletionText })
+    Assert-True ($boolValues -contains 'false' -and $boolValues -contains 'true') 'config set did not complete booleans'
+}
+
+Test-Case 'config catalog drives completion descriptions and picks up new keys' {
+    $catalog = @(& $module { Get-ZetaConfigCatalog })
+    Assert-True ($catalog.Count -ge 25) ('expected >= 25 config keys, found {0}' -f $catalog.Count)
+    $defaultKeys = & $module {
+        $found = New-Object System.Collections.ArrayList
+        $walk = $null
+        $walk = {
+            param($node, $prefix)
+            foreach ($k in @($node.Keys)) {
+                $v = $node[$k]
+                $p = [string]$k
+                if ($prefix) { $p = '{0}.{1}' -f $prefix, $k }
+                if ($v -is [hashtable]) { & $walk $v $p } else { [void]$found.Add($p) }
+            }
+        }
+        & $walk $script:ZetaDefaults ''
+        @($found | Sort-Object)
+    }
+    Assert-Equal ($defaultKeys -join ',') (@($catalog | ForEach-Object { $_.Key }) -join ',') 'config catalog keys drifted from defaults'
+    $metaKeys = & $module { @($script:ZetaConfigKeyMeta.Keys) }
+    $staleMeta = @($metaKeys | Where-Object { $defaultKeys -notcontains $_ })
+    Assert-Equal 0 $staleMeta.Count ('config metadata has keys not in defaults: {0}' -f ($staleMeta -join ', '))
+    $width = @($catalog | Where-Object { $_.Key -eq 'prompt.width' })[0]
+    Assert-True ($null -ne $width) 'prompt.width missing from the config catalog'
+    $keys = @((TabExpansion2 'zeta config get ' 16).CompletionMatches)
+    $match = @($keys | Where-Object { $_.CompletionText -eq 'prompt.width' })[0]
+    Assert-True ($null -ne $match) 'prompt.width was not completed'
+    Assert-Equal $width.Description ([string]$match.ToolTip) 'completion description drifted from the config catalog'
+    $choiceMatch = @($keys | Where-Object { $_.CompletionText -eq 'features.completion' })[0]
+    Assert-True ($null -ne $choiceMatch) 'features.completion was not completed'
+    Assert-Equal 'tab | menu | predictive' ([string]$choiceMatch.ToolTip) 'config key description drifted'
+
+    try {
+        & $module { $script:ZetaDefaults.features['freshKey'] = $true }
+        $fresh = @((TabExpansion2 'zeta config get ' 16).CompletionMatches | Where-Object { $_.CompletionText -eq 'features.freshKey' })
+        Assert-Equal 1 $fresh.Count 'a new default key did not appear in completion'
+        Assert-Equal 'configuration key' ([string]$fresh[0].ToolTip) 'a new key lost its fallback description'
+        $freshValues = @((TabExpansion2 'zeta config set features.freshKey ' 34).CompletionMatches | ForEach-Object { $_.CompletionText })
+        Assert-True ($freshValues -contains 'true' -and $freshValues -contains 'false') 'a new boolean key did not complete true/false'
+        $themeFile = & $module { Export-ZetaBashTheme -ThemeName 'zeta' }
+        $bashTheme = Get-Content -LiteralPath $themeFile -Raw
+        Assert-Match 'features\.freshKey' $bashTheme 'a new key did not reach the Bash completion data'
+        Assert-Match "ZETA_CONFIG_BOOLEANS='.*features\.freshKey" $bashTheme 'a new boolean key did not reach the Bash boolean list'
+    }
+    finally {
+        & $module { $script:ZetaDefaults.features.Remove('freshKey') }
+        & $module { Export-ZetaBashTheme -ThemeName 'zeta' | Out-Null }
+    }
+}
+
+Test-Case 'theme completion helper feeds every theme completer identically' {
+    $helper = @(Get-ZetaThemeCompletion)
+    Assert-True ($helper.Count -ge 7) 'theme completion helper returned too few themes'
+    $zetaMatches = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches)
+    $paramMatches = @((TabExpansion2 'Set-ZetaTheme -Name ' 20).CompletionMatches)
+    $configMatches = @((TabExpansion2 'zeta config set theme ' 22).CompletionMatches)
+    foreach ($name in @('tokyo-night', 'nova')) {
+        $a = @($zetaMatches | Where-Object { $_.CompletionText -eq $name })[0]
+        $b = @($paramMatches | Where-Object { $_.CompletionText -eq $name })[0]
+        $c = @($configMatches | Where-Object { $_.CompletionText -eq $name })[0]
+        Assert-True ($null -ne $a -and $null -ne $b -and $null -ne $c) ("{0} missing from a theme completer" -f $name)
+        Assert-Equal ([string]$a.ToolTip) ([string]$b.ToolTip) ("{0}: zeta and parameter tooltips differ" -f $name)
+        Assert-Equal ([string]$a.ToolTip) ([string]$c.ToolTip) ("{0}: zeta and config tooltips differ" -f $name)
+        Assert-Equal ([string]$a.ListItemText) ([string]$b.ListItemText) ("{0}: active marker differs" -f $name)
+        Assert-Equal ([string]$a.ListItemText) ([string]$c.ListItemText) ("{0}: config active marker differs" -f $name)
+    }
+    $metadata = @(& $module { Get-ZetaThemeMetadata })
+    Assert-True ($metadata.Count -ge 7) 'theme metadata builder returned too few themes'
+    $metaRow = @($metadata | Where-Object { $_.Name -eq 'tokyo-night' })[0]
+    $listed = @(Get-ZetaThemeList | Where-Object { $_.Name -eq 'tokyo-night' })[0]
+    $inspected = Get-ZetaTheme -Name 'tokyo-night'
+    Assert-Equal ([string]$metaRow.Blurb) ([string]$listed.Blurb) 'theme list blurb drifted from metadata'
+    Assert-Equal ([string]$metaRow.Variant) ([string]$listed.Variant) 'theme list variant drifted from metadata'
+    Assert-Equal ([string]$metaRow.Author) ([string]$listed.Author) 'theme list author drifted from metadata'
+    Assert-Equal ([string]$metaRow.Path) ([string]$listed.Path) 'theme list path drifted from metadata'
+    Assert-Equal ([string]$metaRow.Blurb) ([string]$inspected.Blurb) 'theme inspect blurb drifted from metadata'
+    Assert-Equal ([string]$metaRow.Variant) ([string]$inspected.Variant) 'theme inspect variant drifted from metadata'
+    Assert-Equal ([string]$metaRow.Author) ([string]$inspected.Author) 'theme inspect author drifted from metadata'
+    Assert-Equal ([string]$metaRow.Path) ([string]$inspected.Path) 'theme inspect path drifted from metadata'
+    $previousTheme = [string](& $module { (Get-ZetaConfig).theme })
+    try {
+        & $module { Set-ZetaTheme -Name 'nord' -Confirm:$false | Out-Null }
+        $activeMeta = @(& $module { Get-ZetaThemeMetadata } | Where-Object { $_.Name -eq 'nord' })[0]
+        $inactiveMeta = @(& $module { Get-ZetaThemeMetadata } | Where-Object { $_.Name -eq 'nova' })[0]
+        Assert-True ([bool]$activeMeta.Active) 'theme metadata did not mark the active theme'
+        Assert-True (-not [bool]$inactiveMeta.Active) 'theme metadata marked an inactive theme active'
+        $zetaActive = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches | Where-Object { $_.CompletionText -eq 'nord' })[0]
+        $paramActive = @((TabExpansion2 'Set-ZetaTheme -Name ' 20).CompletionMatches | Where-Object { $_.CompletionText -eq 'nord' })[0]
+        $getActive = @((TabExpansion2 'Get-ZetaTheme -Name ' 20).CompletionMatches | Where-Object { $_.CompletionText -eq 'nord' })[0]
+        Assert-True ($null -ne $zetaActive -and $null -ne $paramActive -and $null -ne $getActive) 'active theme missing from a completer'
+        Assert-Match '\(active\)' ([string]$zetaActive.ListItemText) 'zeta completer lost the active marker'
+        Assert-Equal ([string]$zetaActive.ListItemText) ([string]$paramActive.ListItemText) 'active marker drifted between zeta and Set-ZetaTheme'
+        Assert-Equal ([string]$zetaActive.ListItemText) ([string]$getActive.ListItemText) 'active marker drifted between zeta and Get-ZetaTheme'
+        Assert-Equal ([string]$zetaActive.ToolTip) ([string]$paramActive.ToolTip) 'active tooltip drifted between zeta and Set-ZetaTheme'
+        Assert-Equal ([string]$zetaActive.ToolTip) ([string]$getActive.ToolTip) 'active tooltip drifted between zeta and Get-ZetaTheme'
+        Assert-Match 'active theme' ([string]$zetaActive.ToolTip) 'active tooltip missing'
+        $inactiveZeta = @((TabExpansion2 'zeta theme set ' 15).CompletionMatches | Where-Object { $_.CompletionText -eq 'nova' })[0]
+        Assert-True ([string]$inactiveZeta.ListItemText -notmatch '\(active\)') 'inactive theme kept the active marker'
+    }
+    finally {
+        & $module { param($n) Set-ZetaTheme -Name $n -Confirm:$false | Out-Null } $previousTheme
+    }
+    $filtered = @(Get-ZetaThemeCompletion -WordToComplete 'tok')
+    Assert-True ($filtered.Count -ge 1) 'theme completion prefix filter returned nothing'
+    Assert-True (@($filtered | Where-Object { $_.CompletionText -notlike 'tok*' }).Count -eq 0) 'theme completion prefix filter leaked other themes'
 }
 
 # --- 7b. NOVA: gradients, terminal protocols, dashboard ----------------------------
@@ -1571,13 +2334,21 @@ Test-Case 'windows terminal fragment is valid JSON with a scheme' {
     Assert-Equal 'Zeta - tokyo-night' $json.profiles[0].name
     Assert-True ([bool]$json.profiles[0].autoMarkPrompts) 'prompt marks not enabled in the fragment'
     Assert-True ([bool]$json.profiles[0].showMarksOnScrollbar) 'scrollbar marks not enabled in the fragment'
+    Assert-Equal '#7aa2f7' $json.profiles[0].tabColor 'tab colour was not themed'
 }
 
 # --- 9. diagnostics ----------------------------------------------------------------
 Test-Case 'doctor returns structured checks' {
+    $activeTheme = [string](& $module { (Get-ZetaConfig).theme })
+    & $module { param($n) $script:ZetaConfigCache = $null; Set-ZetaTheme -Name $n -Confirm:$false | Out-Null } $activeTheme
     $report = Invoke-ZetaDoctor -Json
     Assert-True (@($report.checks).Count -ge 8) 'too few checks'
     Assert-True ($null -ne $report.version) 'no version in report'
+    $wiring = @($report.checks | Where-Object { $_.Check -eq 'Theme wiring' })
+    Assert-Equal 1 $wiring.Count 'theme wiring check missing'
+    Assert-Match 'editor tokens applied' ([string]$wiring[0].Detail) 'theme wiring detail did not report applied editor tokens'
+    Assert-Match 'completion tokens' ([string]$wiring[0].Detail) 'theme wiring detail lost completion roles'
+    Assert-Match 'tab #' ([string]$wiring[0].Detail) 'theme wiring detail lost the terminal tab colour'
 }
 
 Test-Case 'benchmark returns stable timings' {

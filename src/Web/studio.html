@@ -44,6 +44,9 @@
     padding: 18px 20px;
   }
   .prompt { font-family: Consolas, "Cascadia Mono", monospace; font-size: 15px; white-space: pre; overflow-x: auto; }
+  .menu { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; border: 1px solid #ffffff18; border-radius: 8px; margin-top: 10px; max-width: 420px; overflow: hidden; }
+  .menu-item { padding: 5px 10px; display: flex; justify-content: space-between; gap: 18px; }
+  .menu-tip { opacity: .85; font-size: 12px; }
   .chip { padding: 2px 9px; border-radius: 5px; }
   .hint { color: var(--muted); font-size: 12px; }
   .badge {
@@ -88,6 +91,12 @@
     <div class="prompt" id="preview"></div>
   </div>
   <div class="card">
+    <div class="hint" style="margin-bottom:12px">Editor, completion and features</div>
+    <div class="prompt" id="editorPreview"></div>
+    <div class="menu" id="menuPreview"></div>
+    <div class="prompt" id="featurePreview" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
     <div class="hint">Palette</div>
     <div class="swatches" id="swatches"></div>
   </div>
@@ -110,8 +119,10 @@ const api = (path, body) => fetch(path + (path.includes("?") ? "&" : "?") + "tok
 });
 
 let palette = {};
+let surfaces = null;
 let loaded = "";
 let source = "missing";
+let previewTimer = null;
 
 function toast(text, bad) {
   const el = document.getElementById("toast");
@@ -137,6 +148,55 @@ function paint() {
 
   document.getElementById("swatches").innerHTML =
     KEYS.map(k => `<div class="swatch" title="${k}" style="background:${palette[k] || "#000"}"></div>`).join("");
+
+  if (surfaces) { renderSurfaces(); }
+}
+
+function renderSurfaces() {
+  if (!surfaces) { return; }
+  const p = surfaces.Palette || {};
+  const e = surfaces.Editor || {};
+  const f = surfaces.Formatting || {};
+  const fi = surfaces.FileInfo || {};
+  const ext = fi.Extensions || {};
+  const comp = surfaces.Completion || {};
+  const term = surfaces.Terminal || {};
+  const editor = document.getElementById("editorPreview");
+  if (editor) {
+    editor.innerHTML =
+      `<span style="color:${e.Command}">Get-ZetaTheme</span> <span style="color:${e.Parameter}">-Name</span> <span style="color:${e.String}">'nova'</span> <span style="color:${e.Comment}"># themes</span>` + "\n" +
+      `<span style="color:${e.Comment}">$n =</span> <span style="color:${e.Variable}">$env:ZETA_THEME</span> <span style="color:${e.Operator}">-or</span> <span style="color:${e.Number}">42</span>`;
+  }
+  const menu = document.getElementById("menuPreview");
+  if (menu) {
+    const items = [["theme set", "switch the active theme"], ["completion menu", "autocomplete dropdown"], ["dash", "open the orbital deck"]];
+    menu.style.background = p.surface || "#141a2e";
+    menu.style.borderColor = p.surface2 || "#232833";
+    menu.innerHTML = items.map((it, i) => i === 1
+      ? `<div class="menu-item" style="background:${comp.SelectionBackground};color:${comp.ListPredictionSelected};font-weight:600"><span>${it[0]}</span><span class="menu-tip" style="color:${comp.ListPredictionTooltip}">${it[1]}</span></div>`
+      : `<div class="menu-item" style="color:${comp.ListPrediction}"><span>${it[0]}</span></div>`).join("");
+  }
+  const feature = document.getElementById("featurePreview");
+  if (feature) {
+    feature.innerHTML =
+      `<span style="color:${f.Error}">Error</span> <span style="color:${f.Warning}">Warning</span> <span style="color:${f.Verbose}">Verbose</span>` + "\n" +
+      `<span style="color:${f.TableHeader}">TableHeader</span> <span style="color:${fi.Directory}">project/</span> ` +
+      `<span style="color:${fi.Executable}">run.exe</span> <span style="color:${ext[".ps1"]}">script.ps1</span> <span style="color:${term.tabColor}">tab</span>`;
+  }
+}
+
+function schedulePreview() {
+  if (previewTimer) { clearTimeout(previewTimer); }
+  previewTimer = setTimeout(async () => {
+    try {
+      const name = (document.getElementById("name").value || loaded || "").trim().toLowerCase();
+      const data = await api("/api/preview", { name, palette });
+      if (data && data.surfaces) {
+        surfaces = data.surfaces;
+        renderSurfaces();
+      }
+    } catch (e) { }
+  }, 50);
 }
 
 function buildInputs() {
@@ -150,10 +210,10 @@ function buildInputs() {
   KEYS.forEach(k => {
     const picker = document.getElementById("c-" + k);
     const hex = document.getElementById("h-" + k);
-    picker.addEventListener("input", e => { palette[k] = e.target.value; hex.value = e.target.value; paint(); });
+    picker.addEventListener("input", e => { palette[k] = e.target.value; hex.value = e.target.value; paint(); schedulePreview(); });
     hex.addEventListener("change", e => {
       const v = e.target.value.trim().toLowerCase();
-      if (/^#[0-9a-f]{6}$/.test(v)) { palette[k] = v; picker.value = v; paint(); }
+      if (/^#[0-9a-f]{6}$/.test(v)) { palette[k] = v; picker.value = v; paint(); schedulePreview(); }
       else { e.target.value = palette[k] || ""; }
     });
   });
@@ -166,6 +226,7 @@ async function loadTheme(themeName) {
   ]);
   loaded = data.name;
   palette = data.palette;
+  surfaces = data.surfaces || null;
   source = info.source;
 
   document.getElementById("name").value = themeName;

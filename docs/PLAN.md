@@ -158,7 +158,7 @@ one-time warning (never a crash — a broken theme must not brick your shell).
 
 | oh-my-zsh | Zeta | Status |
 |---|---|---|
-| themes, `ZSH_THEME` | `Set-ZetaTheme`, 7 shipped (default `nova`), JSON, gradient pills in PowerShell and Bash | done |
+| themes, `ZSH_THEME` | `Set-ZetaTheme`, 7 shipped (default `nova`), JSON, gradient pills in PowerShell and Bash, plus editor/autocomplete/PSStyle/terminal surfaces and `zeta theme preview` | done |
 | plugins `(git docker …)` | folder-per-plugin, lazy load | done |
 | `plugins=(…)` list | `Enable-ZetaPlugin` / config `plugins` | done |
 | alias packs | plugin `*.aliases.ps1` | done (git, docker, dotnet, python) |
@@ -228,7 +228,7 @@ semantic prompt marks, OSC 7 / OSC 9;9 cwd, OSC 9;4 progress reset/spinner, OSC 
 directory, OSC 777 long-command notifications, Windows Terminal `autoMarkPrompts` /
 `showMarksOnScrollbar`, `zeta dash` (text + live watch + JSON + plain), `zeta nova`, `zeta banner`,
 `Install-ZetaProfile`, `package.ps1` (zip, nupkg, sha256, bootstrap installer) and a tag-driven
-GitHub release workflow. 75 PowerShell checks on 5.1 and 7.
+GitHub release workflow. 85 PowerShell checks on 5.1 and 7.
 
 **Next** — a full-screen interactive TUI (fuzzy dir/file jump, git branch switch, process
 killer); persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); bash/zsh
@@ -363,7 +363,7 @@ These are the rules the implementation was actually held to, not aspirations:
 5. **No network, no remote code.** Prompt time makes zero network calls; plugins are local files;
    `Update-Zeta` only runs the installer from the checkout it already trusts, and refuses on a
    dirty tree.
-6. **Verification before claims.** 8 Rust tests + 75 PowerShell assertions on 5.1 and 7, and an
+6. **Verification before claims.** 8 Rust tests + 85 PowerShell assertions on 5.1 and 7, and an
    explicit "not verified" list for anything a non-interactive environment cannot honestly cover.
 7. **Atomic user state.** Config and frecency writes are temp-file-and-rename or append-only, so
    a killed process cannot corrupt them.

@@ -13,6 +13,8 @@
         'Set-ZetaTheme'
         'Get-ZetaTheme'
         'Get-ZetaThemeList'
+        'Get-ZetaThemeCompletion'
+        'Get-ZetaConfigCatalog'
         'Enable-ZetaPlugin'
         'Disable-ZetaPlugin'
         'Get-ZetaPlugin'

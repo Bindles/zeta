@@ -134,6 +134,9 @@ function Get-ZetaBashEnvironment {
         ZETA_RUNTIME    = ConvertTo-ZetaPosixPath -Path $runtime
         ZETA_MANIFEST   = (Join-Path $script:ModuleRoot 'Zeta.psd1')
         ZETA_THEMES_DIR = ConvertTo-ZetaPosixPath -Path (Join-Path $script:ModuleRoot 'Themes')
+        ZETA_PLUGINS_DIR = ConvertTo-ZetaPosixPath -Path (Join-Path $script:ModuleRoot 'Plugins')
+        ZETA_USER_THEMES_DIR = ConvertTo-ZetaPosixPath -Path (Get-ZetaUserThemePath)
+        ZETA_USER_PLUGINS_DIR = ConvertTo-ZetaPosixPath -Path (Get-ZetaUserPluginPath)
         ZETA_POWERSHELL = $shellHostPath
     }
     $core = Get-ZetaCorePath

@@ -5,6 +5,10 @@ $script:ZetaLastDurationMs = 0
 $script:ZetaLastExitCode = 0
 $script:ZetaLastRenderMs = 0
 $script:ZetaHooksInstalled = $false
+$script:ZetaEditorColors = @{}
+$script:ZetaEditorTheme = ''
+$script:ZetaPowerShellStyleTheme = ''
+$script:ZetaPowerShellStyleDefaults = $null
 $script:ZetaTitleCache = ''
 $script:ZetaPromptRendered = $false
 $script:ZetaVisitHook = $null
@@ -166,7 +170,9 @@ function Write-ZetaPrompt {
     $rightLength = 0
     if ($rightCells.Count -gt 0) {
         $rightText = Format-ZetaCells -Cells $rightCells -Theme $theme -Mode $mode -Separator $separator
-        foreach ($cell in $rightCells) { $rightLength += (Get-ZetaVisibleLength $cell.Text) + 1 }
+        # Count the visible length of the rendered cells so block padding and gaps are
+        # reserved in every colour mode.
+        $rightLength = Get-ZetaVisibleLength $rightText
     }
 
     $corner = Get-ZetaGlyph 'corner'
@@ -176,7 +182,9 @@ function Write-ZetaPrompt {
     $muted = Get-ZetaToneColor -Theme $theme -Tone 'muted'
     $accent = Get-ZetaToneColor -Theme $theme -Tone 'accent'
     # Box corners are two cells in the unicode tier and zero in the plain ascii tier.
+    # Plain colour mode also adds one space after the frame.
     $frameLength = Get-ZetaVisibleLength ($corner + $dash)
+    if ($mode -eq 'none') { $frameLength += 1 }
 
     # The left side is expensive (segment dispatch, palette lookups, width maths) and only
     # changes when its inputs change - so memoise the rendered string on a signature.
@@ -188,7 +196,7 @@ function Write-ZetaPrompt {
     }
     else {
         $leftCells = @(Get-ZetaPromptCells -Entries $theme.prompt.left -Theme $theme -State $state)
-        $leftCells = @(Fit-ZetaCells -Cells $leftCells -Width $width -RightReserve $rightLength)
+        $leftCells = @(Fit-ZetaCells -Cells $leftCells -Width $width -RightReserve $rightLength -FrameWidth $frameLength)
         $leftText = Format-ZetaCells -Cells $leftCells -Theme $theme -Mode $mode -Separator $separator
 
         $leftLength = (Get-ZetaVisibleLength $leftText) + $frameLength
@@ -323,35 +331,187 @@ function Set-ZetaPredictiveMode {
 function Set-ZetaSyntaxColors {
     <#
     .SYNOPSIS
-        Theme PSReadLine's syntax highlighting from the active palette.
+        Theme PSReadLine's syntax highlighting, selection and completion/prediction menus.
     .DESCRIPTION
-        Values are passed as #rrggbb. PSReadLine accepts ConsoleColor, ANSI, or hex on both
-        2.0 (ships with 5.1) and 2.2+ (PS7) - hex is the only form that needs no version gate.
-        An ANSI string built with `e silently fails on 5.1, which is why this uses hex.
+        Values are passed as #rrggbb where PSReadLine accepts them on both 2.0 (5.1) and 2.2+
+        (PS7). Newer tokens are added only when the installed PSReadLine exposes their option
+        property, so an older module never rejects the whole map. Selection rows combine the
+        palette foreground and surface2 background with real ANSI sequences built from [char]27
+        (not a backtick-e literal, which Windows PowerShell 5.1 cannot parse).
     #>
     param([hashtable]$Theme)
 
     if (-not $Theme) { return $false }
+    $mode = Get-ZetaAnsiMode
+    if ($mode -eq 'none') { return $false }
     try {
         if (-not (Get-Module -Name PSReadLine)) { Import-Module PSReadLine -ErrorAction Stop }
-        $colors = @{
-            Command   = (Get-ZetaToneColor -Theme $Theme -Tone 'accent')
-            Parameter = (Get-ZetaToneColor -Theme $Theme -Tone 'info')
-            String    = (Get-ZetaToneColor -Theme $Theme -Tone 'ok')
-            Operator  = (Get-ZetaToneColor -Theme $Theme -Tone 'muted')
-            Variable  = (Get-ZetaToneColor -Theme $Theme -Tone 'warn')
-            Comment   = (Get-ZetaToneColor -Theme $Theme -Tone 'muted')
-            Keyword   = (Get-ZetaToneColor -Theme $Theme -Tone 'err')
-            Number    = (Get-ZetaToneColor -Theme $Theme -Tone 'info')
-            Type      = (Get-ZetaToneColor -Theme $Theme -Tone 'info')
-            Member    = (Get-ZetaToneColor -Theme $Theme -Tone 'text')
-            Error     = (Get-ZetaToneColor -Theme $Theme -Tone 'err')
-            Selection = (Get-ZetaToneColor -Theme $Theme -Tone 'surface2')
+        $options = Get-PSReadLineOption -ErrorAction Stop
+        $surface = Get-ZetaThemeSurface -Theme $Theme
+        $tokenProperties = @{
+            Command                = 'CommandColor'
+            Parameter              = 'ParameterColor'
+            String                 = 'StringColor'
+            Operator               = 'OperatorColor'
+            Variable               = 'VariableColor'
+            Comment                = 'CommentColor'
+            Keyword                = 'KeywordColor'
+            Number                 = 'NumberColor'
+            Type                   = 'TypeColor'
+            Member                 = 'MemberColor'
+            Error                  = 'ErrorColor'
+            Selection              = 'SelectionColor'
+            Default                = 'DefaultTokenColor'
+            Emphasis               = 'EmphasisColor'
+            ContinuationPrompt     = 'ContinuationPromptColor'
+            InlinePrediction       = 'InlinePredictionColor'
+            ListPrediction         = 'ListPredictionColor'
+            ListPredictionSelected = 'ListPredictionSelectedColor'
+            ListPredictionTooltip  = 'ListPredictionTooltipColor'
         }
+        $colors = @{}
+        foreach ($token in @($surface.Editor.Keys)) {
+            $propertyName = $tokenProperties[$token]
+            if (-not $propertyName) { continue }
+            if (-not $options.PSObject.Properties[$propertyName]) { continue }
+            if ($token -eq 'Selection' -and $mode -ne 'none') {
+                $colors[$token] = (ConvertTo-ZetaAnsi -Hex $surface.Editor.Default -Mode $mode) + (ConvertTo-ZetaAnsi -Hex $surface.Editor.Selection -Background -Mode $mode)
+            }
+            elseif ($token -eq 'ListPredictionSelected' -and $mode -ne 'none') {
+                $colors[$token] = (ConvertTo-ZetaAnsi -Hex $surface.Editor.ListPredictionSelected -Mode $mode) + (ConvertTo-ZetaAnsi -Hex $surface.Editor.Selection -Background -Mode $mode)
+            }
+            else {
+                $colors[$token] = [string]$surface.Editor[$token]
+            }
+        }
+        if ($colors.Count -eq 0) { return $false }
         Set-PSReadLineOption -Colors $colors -ErrorAction Stop
+        $script:ZetaEditorColors = $colors
+        $script:ZetaEditorTheme = [string]$Theme.name
         return $true
     }
     catch { return $false }
+}
+
+function Test-ZetaPowerShellStyleSupport {
+    <#
+    .SYNOPSIS
+        True on PowerShell 7.2+ where $PSStyle can theme formatting and file listings.
+    #>
+    try { return [bool](Get-Variable -Name 'PSStyle' -Scope Global -ErrorAction Stop) }
+    catch { return $false }
+}
+
+function Set-ZetaPowerShellStyle {
+    <#
+    .SYNOPSIS
+        Theme PowerShell 7 formatting, progress, table headers and Get-ChildItem colours.
+    .DESCRIPTION
+        Capability-gated: Windows PowerShell 5.1 has no $PSStyle, so the function returns false.
+        Plain colour mode (none / NO_COLOR) leaves $PSStyle untouched instead of forcing ANSI.
+    #>
+    param([hashtable]$Theme)
+
+    if (-not $Theme) { return $false }
+    if (-not (Test-ZetaPowerShellStyleSupport)) { return $false }
+    $mode = Get-ZetaAnsiMode
+    if ($mode -eq 'none') { return $false }
+    try {
+        $ps = Get-Variable -Name 'PSStyle' -Scope Global -ValueOnly -ErrorAction Stop
+        $surface = Get-ZetaThemeSurface -Theme $Theme
+        $applied = $false
+
+        # Remember PowerShell's own defaults once so disabling theme colours can restore them.
+        if ($null -eq $script:ZetaPowerShellStyleDefaults) {
+            $defaults = @{ Formatting = @{}; FileInfo = @{}; Extensions = @{}; Progress = $null }
+            foreach ($key in @($surface.Formatting.Keys)) {
+                try { $defaults.Formatting[$key] = $ps.Formatting.$key } catch { }
+            }
+            foreach ($key in @('Directory', 'SymbolicLink', 'Executable')) {
+                try { $defaults.FileInfo[$key] = $ps.FileInfo.$key } catch { }
+            }
+            foreach ($ext in @($surface.FileInfo.Extensions.Keys)) {
+                try { $defaults.Extensions[$ext] = $ps.FileInfo.Extension[$ext] } catch { }
+            }
+            try { $defaults.Progress = $ps.Progress.Style } catch { }
+            $script:ZetaPowerShellStyleDefaults = $defaults
+        }
+
+        foreach ($key in @($surface.Formatting.Keys)) {
+            $ansi = ConvertTo-ZetaAnsi -Hex $surface.Formatting[$key] -Mode $mode
+            if (-not $ansi) { continue }
+            try { $ps.Formatting.$key = $ansi; $applied = $true } catch { }
+        }
+        foreach ($key in @('Directory', 'SymbolicLink', 'Executable')) {
+            $ansi = ConvertTo-ZetaAnsi -Hex $surface.FileInfo[$key] -Mode $mode
+            if (-not $ansi) { continue }
+            try { $ps.FileInfo.$key = $ansi; $applied = $true } catch { }
+        }
+        foreach ($ext in @($surface.FileInfo.Extensions.Keys)) {
+            $ansi = ConvertTo-ZetaAnsi -Hex $surface.FileInfo.Extensions[$ext] -Mode $mode
+            if (-not $ansi) { continue }
+            try { $ps.FileInfo.Extension[$ext] = $ansi; $applied = $true } catch { }
+        }
+        if ($surface.Progress -and $surface.Progress.Style) {
+            $ansi = ConvertTo-ZetaAnsi -Hex $surface.Progress.Style -Mode $mode
+            if ($ansi) { try { $ps.Progress.Style = $ansi; $applied = $true } catch { } }
+        }
+        if ($applied) { $script:ZetaPowerShellStyleTheme = [string]$Theme.name }
+        return $applied
+    }
+    catch { return $false }
+}
+
+function Get-ZetaEditorThemeState {
+    <#
+    .SYNOPSIS
+        Last applied editor theme and token map (used by diagnostics and verification).
+    #>
+    return [pscustomobject]@{
+        Theme      = $script:ZetaEditorTheme
+        Tokens     = @($script:ZetaEditorColors.Keys | Sort-Object)
+        Colors     = $script:ZetaEditorColors
+        StyleTheme = $script:ZetaPowerShellStyleTheme
+    }
+}
+
+function Reset-ZetaEditorThemeRuntime {
+    <#
+    .SYNOPSIS
+        Clear Zeta editor/PSStyle roles and restore PowerShell's colour defaults.
+    .DESCRIPTION
+        Used when syntax highlighting is disabled or colour mode is plain (none/NO_COLOR), so
+        the doctor report and tracked state never claim colours are still applied.
+    #>
+    try {
+        if (-not (Get-Module -Name PSReadLine)) { Import-Module PSReadLine -ErrorAction Stop }
+        Set-PSReadLineOption -Colors @{} -ErrorAction Stop
+    }
+    catch { }
+    if ($script:ZetaPowerShellStyleDefaults -and (Test-ZetaPowerShellStyleSupport)) {
+        try {
+            $ps = Get-Variable -Name 'PSStyle' -Scope Global -ValueOnly -ErrorAction Stop
+            $defaults = $script:ZetaPowerShellStyleDefaults
+            foreach ($key in @($defaults.Formatting.Keys)) {
+                try { $ps.Formatting.$key = $defaults.Formatting[$key] } catch { }
+            }
+            foreach ($key in @($defaults.FileInfo.Keys)) {
+                try { $ps.FileInfo.$key = $defaults.FileInfo[$key] } catch { }
+            }
+            foreach ($ext in @($defaults.Extensions.Keys)) {
+                if ($null -eq $defaults.Extensions[$ext]) { continue }
+                try { $ps.FileInfo.Extension[$ext] = $defaults.Extensions[$ext] } catch { }
+            }
+            if ($null -ne $defaults.Progress) {
+                try { $ps.Progress.Style = $defaults.Progress } catch { }
+            }
+        }
+        catch { }
+    }
+    $script:ZetaEditorColors = @{}
+    $script:ZetaEditorTheme = ''
+    $script:ZetaPowerShellStyleTheme = ''
+    return $true
 }
 
 function Enable-ZetaPromptHooks {
@@ -416,8 +576,13 @@ function Enable-ZetaPromptHooks {
         catch { }
     }
 
-    if ($config.features.syntaxHighlighting) {
-        [void](Set-ZetaSyntaxColors -Theme (Import-ZetaTheme -Name $config.theme))
+    if ($config.features.syntaxHighlighting -and (Get-ZetaAnsiMode) -ne 'none') {
+        $activeTheme = Import-ZetaTheme -Name $config.theme
+        [void](Set-ZetaSyntaxColors -Theme $activeTheme)
+        [void](Set-ZetaPowerShellStyle -Theme $activeTheme)
+    }
+    else {
+        [void](Reset-ZetaEditorThemeRuntime)
     }
 
     $script:ZetaHooksInstalled = $true

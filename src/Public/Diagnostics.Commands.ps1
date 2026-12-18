@@ -85,7 +85,7 @@ function Invoke-ZetaDoctor {
     # --- completion -----------------------------------------------------------
     try {
         $completion = Get-ZetaCompletion
-        $detail = '{0} (Tab={1}, Shift+Tab={2})' -f $completion.Mode, $(if ($completion.Tab) { $completion.Tab } else { 'unbound' }), $(if ($completion.ShiftTab) { $completion.ShiftTab } else { 'unbound' })
+        $detail = '{0} (Tab={1}, Shift+Tab={2}, theme={3})' -f $completion.Mode, $(if ($completion.Tab) { $completion.Tab } else { 'unbound' }), $(if ($completion.ShiftTab) { $completion.ShiftTab } else { 'unbound' }), $completion.Theme
         & $add 'Completion' 'ok' $detail 'zeta completion menu | tab'
         if ($completion.Mode -eq 'predictive' -and $completion.PredictiveSupported -and $completion.PredictionSource -eq 'None') {
             & $add 'Predictions' 'warn' 'predictive mode selected, but PSReadLine has predictions off (redirected console?)' 'Run in Windows Terminal, then: zeta completion predictive'
@@ -108,6 +108,50 @@ function Invoke-ZetaDoctor {
     $themeFile = Get-ZetaThemeDefinition | Where-Object { $_.Name -eq $config.theme } | Select-Object -First 1
     if ($themeFile) { & $add 'Theme' 'ok' ("{0} ({1})" -f $config.theme, $themeFile.Source) '' }
     else { & $add 'Theme' 'fail' ("'{0}' not found" -f $config.theme) 'Set-ZetaTheme zeta' }
+    $surface = Get-ZetaThemeSurface -Theme (Import-ZetaTheme -Name $config.theme)
+    $completionRoleCount = @($surface.Completion.Keys | Where-Object { $_ -notmatch '^Selection' }).Count
+    if ($config.features.syntaxHighlighting -and (Get-ZetaAnsiMode) -ne 'none') {
+        $editorState = Get-ZetaEditorThemeState
+        $editorApplied = ($editorState.Theme -eq [string]$config.theme -and @($editorState.Tokens).Count -gt 0)
+        $wiringStatus = 'ok'
+        $wiringFix = ''
+        if ($editorApplied) {
+            $editorText = '{0} editor tokens applied for {1}' -f @($editorState.Tokens).Count, $editorState.Theme
+        }
+        else {
+            $editorText = 'editor theme not applied yet'
+            $wiringStatus = 'warn'
+            $wiringFix = 'Run Initialize-Zeta to apply theme colours'
+        }
+        $styleState = 'PSStyle not available'
+        if (Test-ZetaPowerShellStyleSupport) {
+            if ($editorState.StyleTheme -eq [string]$config.theme) { $styleState = 'PSStyle themed' }
+            else { $styleState = 'PSStyle idle' }
+        }
+        & $add 'Theme wiring' $wiringStatus ("{0}, {1} completion tokens, {2}, tab {3}" -f $editorText, $completionRoleCount, $styleState, $surface.Terminal.tabColor) $wiringFix
+    }
+    elseif (-not $config.features.syntaxHighlighting) {
+        & $add 'Theme wiring' 'ok' ("{0}: syntax highlighting off (editor colours idle)" -f $config.theme) ''
+    }
+    else {
+        & $add 'Theme wiring' 'ok' ("{0}: plain colour mode (editor colours idle)" -f $config.theme) ''
+    }
+
+    # --- theme contrast -------------------------------------------------------
+    try {
+        $contrast = @(Get-ZetaThemeContrastReport -Theme (Import-ZetaTheme -Name $config.theme))
+        $contrastFails = @($contrast | Where-Object { -not $_.Pass } | Sort-Object Ratio)
+        if ($contrastFails.Count -eq 0) {
+            & $add 'Theme contrast' 'ok' ("{0}: all {1} checked palette pairs pass WCAG AA" -f $config.theme, $contrast.Count) ''
+        }
+        else {
+            $examples = @($contrastFails | Select-Object -First 3 | ForEach-Object { '{0} {1:N2}:1 (needs {2:0.0})' -f $_.Pair, $_.Ratio, $_.Minimum })
+            & $add 'Theme contrast' 'warn' ("{0}: {1} pair(s) below WCAG AA: {2}" -f $config.theme, $contrastFails.Count, ($examples -join ', ')) ("zeta theme preview {0}" -f $config.theme)
+        }
+    }
+    catch {
+        & $add 'Theme contrast' 'warn' ("could not check {0}: {1}" -f $config.theme, $_.Exception.Message) ''
+    }
 
     # --- profile --------------------------------------------------------------
     $profilePath = $PROFILE.CurrentUserAllHosts

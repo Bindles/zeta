@@ -39,6 +39,13 @@ function Get-ZetaCompletion {
     $predictionSource = ''
     try { $predictionSource = [string](Get-PSReadLineOption).PredictionSource } catch { }
 
+    $completionColors = @{}
+    try {
+        $surface = Get-ZetaThemeSurface -Theme (Import-ZetaTheme -Name $config.theme)
+        if ($surface) { $completionColors = $surface.Completion }
+    }
+    catch { }
+
     return [pscustomobject]@{
         Mode                = $mode
         Tab                 = $tab
@@ -46,6 +53,8 @@ function Get-ZetaCompletion {
         PredictionSource    = $predictionSource
         PredictiveSupported = (Test-ZetaPredictiveSupport)
         PSReadLine          = $psrlVersion
+        Theme               = [string]$config.theme
+        CompletionColors    = $completionColors
     }
 }
 
@@ -101,8 +110,8 @@ function Set-ZetaCompletion {
     return (Get-ZetaCompletion)
 }
 
-# Argument completion for the `zeta` command itself: subcommands, theme names, plugin names,
-# shell names and completion modes. Works on Windows PowerShell 5.1 and PowerShell 7.
+# Argument completion for the `zeta` command itself: subcommands, themes with descriptions,
+# plugins, shell names, completion modes, config keys and values. Works on 5.1 and 7.
 Register-ArgumentCompleter -CommandName 'zeta' -ScriptBlock {
     # A command-name completer receives (wordToComplete, commandAst, cursorPosition) on 5.1 and 7.
     param($wordToComplete, $commandAst, $cursorPosition)
@@ -120,45 +129,167 @@ Register-ArgumentCompleter -CommandName 'zeta' -ScriptBlock {
     $position = $tokens.Count
     $first = ''
     $second = ''
+    $third = ''
     if ($position -ge 1) { $first = $tokens[0].ToLowerInvariant() }
     if ($position -ge 2) { $second = $tokens[1].ToLowerInvariant() }
+    if ($position -ge 3) { $third = $tokens[2].ToLowerInvariant() }
 
-    $candidates = @()
+    $results = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Text, [string]$Description, [string]$Type = 'ParameterValue', [string]$ListText = '')
+        if (-not $Text) { return }
+        if (-not $ListText) { $ListText = $Text }
+        if (-not $Description) { $Description = $Text }
+        [void]$results.Add([pscustomobject]@{ Text = $Text; ListText = $ListText; Type = $Type; ToolTip = $Description })
+    }
+
+    $addThemes = {
+        foreach ($item in @(Get-ZetaThemeCompletion)) {
+            [void]$results.Add([pscustomobject]@{
+                Text = [string]$item.CompletionText
+                ListText = [string]$item.ListItemText
+                Type = [string]$item.ResultType
+                ToolTip = [string]$item.ToolTip
+            })
+        }
+    }
+
+    $commandDescriptions = @{
+        nova       = 'switch to NOVA mode: theme, marks, notifications, links, banner'
+        dash       = 'open the orbital command deck'
+        banner     = 'print the NOVA banner'
+        theme      = 'list, switch, inspect or edit colour themes'
+        plugin     = 'list, enable or disable plugins'
+        config     = 'show or change configuration values'
+        segments   = 'list prompt segments and what they show'
+        completion = 'choose tab, menu or predictive completion'
+        shell      = 'jump to bash or PowerShell, open tabs or splits'
+        doctor     = 'diagnose setup, theme wiring and speed'
+        ui         = 'open the Zeta theme studio (browser)'
+        studio     = 'open the Zeta theme studio (browser)'
+        bench      = 'measure prompt render latency'
+        update     = 'update from the git checkout'
+        reload     = 'reload the module in place'
+        version    = 'show versions and paths'
+        help       = 'show command help'
+    }
+
     switch ($position) {
         0 {
-                                $candidates = @('nova', 'dash', 'banner', 'theme', 'plugin', 'config', 'segments', 'completion', 'shell', 'doctor', 'ui', 'bench', 'update', 'reload', 'version', 'help')
+            foreach ($command in @($commandDescriptions.Keys | Sort-Object)) {
+                & $add $command $commandDescriptions[$command] 'Command'
+            }
         }
         1 {
             switch ($first) {
-                'dash' { $candidates = @('watch', 'json', 'plain') }
-                'theme' { $candidates = @('list', 'set', 'show', 'edit', 'next', 'prev') }
-                'plugin' { $candidates = @('list', 'add', 'remove') }
-                'config' { $candidates = @('get', 'set') }
-                'completion' { $candidates = @('tab', 'menu', 'predictive') }
-                'shell' { $candidates = @('bash', 'pwsh', 'powershell', 'tab', 'split', 'diagnose', 'list') }
-                default { $candidates = @() }
+                'dash' {
+                    & $add 'watch' 'live telemetry dashboard (Ctrl+C exits)'
+                    & $add 'json' 'dashboard data as JSON'
+                    & $add 'plain' 'dashboard with no ANSI colour'
+                }
+                'theme' {
+                    & $add 'list' 'list installed themes with their descriptions'
+                    & $add 'set' 'switch theme and save it'
+                    & $add 'show' 'inspect a theme and its resolved surfaces'
+                    & $add 'preview' 'preview editor, autocomplete and feature colours'
+                    & $add 'edit' 'open the colour studio'
+                    & $add 'next' 'cycle to the next theme'
+                    & $add 'prev' 'cycle to the previous theme'
+                }
+                'plugin' {
+                    & $add 'list' 'list plugins and their state'
+                    & $add 'add' 'enable a plugin (saved)'
+                    & $add 'remove' 'disable a plugin (saved)'
+                }
+                'config' {
+                    & $add 'get' 'read one setting'
+                    & $add 'set' 'change one setting (saved, applied live)'
+                }
+                'completion' {
+                    & $add 'tab' 'Tab cycles completions inline (classic)'
+                    & $add 'menu' 'Tab opens the dropdown; arrows pick, Enter accepts'
+                    & $add 'predictive' 'menu plus PSReadLine history/plugin predictions'
+                }
+                'shell' {
+                    & $add 'bash' 'enter Git Bash in this directory'
+                    & $add 'pwsh' 'enter PowerShell 7 in this directory'
+                    & $add 'powershell' 'enter Windows PowerShell in this directory'
+                    & $add 'tab' 'open a new Windows Terminal tab here'
+                    & $add 'split' 'split the Windows Terminal pane here'
+                    & $add 'diagnose' 'check the bash handoff and name a broken link'
+                    & $add 'list' 'list shells found on this machine'
+                }
             }
         }
         2 {
             switch ($first) {
                 'theme' {
-                    if ($second -in @('set', 'show', 'edit')) {
-                        $candidates = @(Get-ZetaThemeList | ForEach-Object { $_.Name })
-                    }
+                    if ($second -in @('set', 'show', 'preview', 'edit')) { & $addThemes }
                 }
                 'plugin' {
                     if ($second -in @('add', 'remove')) {
-                        $candidates = @(Get-ZetaPlugin | ForEach-Object { $_.Name })
+                        foreach ($plugin in @(Get-ZetaPlugin)) {
+                            $name = [string]$plugin.Name
+                            if (-not $name) { continue }
+                            $desc = 'plugin ' + $name
+                            if ($plugin.PSObject.Properties['Description'] -and $plugin.Description) { $desc = [string]$plugin.Description }
+                            if ($plugin.PSObject.Properties['State'] -and $plugin.State) { $desc = '{0} ({1})' -f $desc, $plugin.State }
+                            & $add $name $desc 'ParameterValue'
+                        }
+                    }
+                }
+                'config' {
+                    if ($second -in @('get', 'set')) {
+                        foreach ($entry in @(Get-ZetaConfigCatalog)) {
+                            & $add $entry.Key $entry.Description 'ParameterName'
+                        }
                     }
                 }
                 'shell' {
-                    if ($second -in @('tab', 'split')) { $candidates = @('bash', 'pwsh') }
+                    if ($second -in @('tab', 'split')) {
+                        & $add 'bash' 'open Git Bash'
+                        & $add 'pwsh' 'open PowerShell 7'
+                    }
+                }
+            }
+        }
+        3 {
+            if ($first -eq 'config' -and $second -eq 'set') {
+                $valueKey = $third
+                if ($valueKey -eq 'theme') {
+                    & $addThemes
+                }
+                else {
+                    $definition = @(Get-ZetaConfigCatalog | Where-Object { $_.Key -eq $valueKey } | Select-Object -First 1)
+                    if ($definition.Count -gt 0) {
+                        $entry = $definition[0]
+                        if ($entry.Kind -eq 'Boolean') {
+                            & $add 'true' 'enable'
+                            & $add 'false' 'disable'
+                        }
+                        elseif (@($entry.Choices.Keys).Count -gt 0) {
+                            foreach ($choice in @($entry.Choices.Keys)) {
+                                & $add ([string]$choice) ([string]$entry.Choices[$choice])
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    $candidates | Where-Object { $_ -like "$wordToComplete*" } | Sort-Object -Unique | ForEach-Object {
-        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    $seen = @{}
+    foreach ($candidate in @($results | Sort-Object Text)) {
+        if ($candidate.Text -notlike "$wordToComplete*") { continue }
+        if ($seen.ContainsKey($candidate.Text)) { continue }
+        $seen[$candidate.Text] = $true
+        [System.Management.Automation.CompletionResult]::new($candidate.Text, $candidate.ListText, $candidate.Type, $candidate.ToolTip)
     }
 }
+
+$zetaThemeParameterCompleter = {
+    param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+    Get-ZetaThemeCompletion -WordToComplete $wordToComplete
+}
+Register-ArgumentCompleter -CommandName 'Set-ZetaTheme' -ParameterName 'Name' -ScriptBlock $zetaThemeParameterCompleter
+Register-ArgumentCompleter -CommandName 'Get-ZetaTheme' -ParameterName 'Name' -ScriptBlock $zetaThemeParameterCompleter

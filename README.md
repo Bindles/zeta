@@ -84,8 +84,8 @@ Initialize-Zeta
 
 All terminal sequences are optional: a terminal that does not understand a sequence ignores it,
 and every feature can be turned off in `config.json` or with `ZETA_SHELL_INTEGRATION=0`.
-Gradient pills render in PowerShell; Git Bash uses the same layout and palette with the first
-gradient pills render per character in both PowerShell and Git Bash (truecolor).
+Gradient pills render per character in both PowerShell and Git Bash, in truecolor and with
+256/16-colour quantisation.
 
 ### Old version snapshot
 
@@ -127,7 +127,7 @@ zeta update                      # git pull + reinstall (refuses on a dirty tree
 | **Windows Terminal** | a real profile fragment with a matching colour scheme, prompt marks and scrollbar marks |
 | **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install; the ASCII tier is plain text with no `+-` box art |
 | **Polished defaults** | Windows Terminal switches to UTF-8 automatically (5.1 keeps `╭─ ❯`); home shows a single `~`; git colour follows state; timing starts at 500 ms |
-| **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins, shells and new NOVA actions |
+| **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins, shells and new NOVA actions in PowerShell and Git Bash |
 
 ### Terminal protocols
 
@@ -162,6 +162,14 @@ zeta completion           # what is actually bound right now
 `predictive` requires PSReadLine 2.2+ (PowerShell 7); on 5.1 it refuses with an explanation
 instead of silently doing nothing. The alternate style is always one chord away on Shift+Tab,
 so switching modes never leaves you without completion.
+
+In Git Bash, `zeta` also completes commands, subcommands, themes, plugins, config keys and
+values. Readline colours the candidates and the matched prefix from the active theme; Zeta
+merges its entries into `LS_COLORS` and keeps your own entries, your inputrc settings, and
+`ZETA_COMP_PREFIX_COLOR` / `ZETA_COMP_ITEM_COLOR` overrides. Readline reads `LS_COLORS` at
+shell start, so a theme change shows in the next Bash session (or `zeta shell bash`). Zeta
+sets `INPUTRC` to a generated file that enables completion colours and then includes your
+own inputrc, so your explicit settings still win.
 
 ### One terminal, two shells
 
@@ -270,6 +278,22 @@ editing layout, and layout changes never mean touching colours.
 
 Drop your own into `%LOCALAPPDATA%\Zeta\themes\` — user themes override built-ins by name.
 
+The same palette also drives the rest of the shell through resolved theme surfaces:
+
+- **Line editor and autocomplete:** PSReadLine syntax tokens, selection, continuation prompt,
+  inline and list predictions, and completion-menu colours (version-gated per PSReadLine).
+  `zeta` and `Set-ZetaTheme` / `Get-ZetaTheme` completions carry descriptions, active-theme
+  markers, and config key/value choices.
+- **PowerShell 7 features:** `$PSStyle` formatting (errors, warnings, verbose/debug, table
+  headers, feedback), progress, file listings, and script/archive extension colours.
+- **Terminal chrome:** Windows Terminal colour scheme, tab colour, cursor and selection, plus
+  themed Bash `PS2` continuation prompt, exported palette/ANSI variables, and themed Bash Tab
+  completion (candidates and matched prefix; existing `LS_COLORS` entries and inputrc settings
+  win).
+- **Studio and diagnostics:** Studio previews syntax, completion and feature colours live;
+  `zeta doctor` reports theme wiring and theme contrast; `zeta theme preview [name]` shows
+  every surface and lists palette pairs that are hard to read under WCAG AA.
+
 ### Plugins
 
 Each plugin is a folder with `plugin.json` + `plugin.ps1`. User-facing commands are defined with
@@ -286,7 +310,8 @@ Plugins/z/
 `%LOCALAPPDATA%\Zeta\config.json` (created on demand; defaults are merged in, so you only write
 what you change). Environment overrides always win: `ZETA_THEME`, `ZETA_GLYPHS`, `ZETA_COLOR`,
 `ZETA_WIDTH`, `ZETA_NO_ASYNC`, `ZETA_NO_CORE`, `ZETA_NO_BANNER`, `ZETA_SHELL_INTEGRATION`,
-`ZETA_ROOT`.
+`ZETA_ROOT`. `Get-ZetaConfigCatalog` lists every key with its description and fixed choices;
+`zeta config`, completion and the Bash bridge all read that one catalog.
 
 ```jsonc
 {
@@ -331,7 +356,7 @@ Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ```powershell
 .\build.ps1              # cargo test + cargo build + parse check + stage binary
-.\tests\Verify.ps1       # 75 checks, no Pester needed, runs on 5.1 and 7
+.\tests\Verify.ps1       # 85 checks, no Pester needed, runs on 5.1 and 7
 .\package.ps1            # zip + nupkg + staging tree + checksums + bootstrap installer
 cargo test --manifest-path crates/zeta-core/Cargo.toml
 ```
@@ -367,7 +392,7 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
 | [`docs/index.html`](docs/index.html) | The landing page for the site |
-| [`tests/Verify.ps1`](tests/Verify.ps1) | 75 checks, no Pester needed |
+| [`tests/Verify.ps1`](tests/Verify.ps1) | 85 checks, no Pester needed |
 | [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
 
