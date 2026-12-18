@@ -69,11 +69,14 @@ Initialize-Zeta
 **Requirements:** PowerShell 5.1+ (7.x recommended). Optional: `cargo` for the native sensor
 (everything works without it), a Nerd Font for powerline glyphs (falls back automatically).
 
-## What NOVA adds in 2.0
+## What NOVA adds
 
 | Feature | What it does |
 |---|---|
 | **`nova` theme (new default)** | Deep-space palette, gradient directory pill (ion cyan → violet → plasma magenta), git pill, `duration`, `battery`, `date` and `clock`. 8 themes total, including the light `polar` theme. |
+| **2.1.0 polish** | Light `polar` theme; every shipped theme paints the directory pill with a palette gradient; gradient rule and sparkline in `zeta dash` and the banner; palette swatches in `zeta theme preview`; the Windows Terminal scheme name and font size come from the theme and config. |
+| **2.1.1 faster Bash gradients** | Compact xterm lookup tables make 256/16-colour Bash quantisation constant-time, and rendered gradient pills are cached across prompts. |
+| **2.1.2 accessible palettes** | Low-contrast `muted`/`err` entries were raised in `tokyo-night`, `nord`, `gruvbox-dark` and `catppuccin-mocha`, so all 8 shipped themes pass all 27 WCAG AA checks. |
 | **Gradient renderer** | Multi-stop foreground gradients and per-character background gradients in truecolor, with 256/16-colour quantisation. |
 | **Shell integration** | OSC 133 `A`/`B`/`C`/`D` semantic prompt marks, OSC 7 + OSC 9;9 cwd reporting, OSC 9;4 tab/taskbar progress (spinner while a command runs, clear on the next prompt), OSC 8 clickable directory link, and OSC 777 desktop notification for commands longer than 10 s. |
 | **CTA-2048 prompt marks** | The Windows Terminal fragment now sets `autoMarkPrompts` and `showMarksOnScrollbar`, so shell integration marks show in the scrollbar. |
@@ -84,14 +87,9 @@ Initialize-Zeta
 
 All terminal sequences are optional: a terminal that does not understand a sequence ignores it,
 and every feature can be turned off in `config.json` or with `ZETA_SHELL_INTEGRATION=0`.
-Gradient pills render per character in both PowerShell and Git Bash, in truecolor and with
-256/16-colour quantisation.
-
-**2.1 polish:** a light `polar` theme, gradient directory pills on every shipped theme, a
-gradient rule and sparkline in `zeta dash` and the banner, colour swatches in
-`zeta theme preview`, and theme-driven Windows Terminal scheme names and font size.
-**2.1.1** makes Bash gradients faster with constant-time colour quantisation and a pill cache.
-**2.1.2** raises low-contrast palette entries so all 8 shipped themes pass WCAG AA.
+Gradient pills render per character in both PowerShell and Git Bash, in truecolor, 256-colour
+and 16-colour modes. The Bash quantiser uses exported lookup tables (constant time per
+character) and caches rendered pills.
 
 ### Old version snapshot
 
@@ -109,6 +107,7 @@ zeta dash json                   # machine-readable telemetry
 zeta nova                        # apply the flagship NOVA mode and profile
 zeta banner                      # print the NOVA banner
 zeta theme list                  # 8 shipped themes
+zeta theme preview polar         # surfaces, palette swatches + WCAG AA contrast report
 zeta theme set tokyo-night       # persists to config.json
 zeta theme next                  # next theme (zeta theme prev goes back)
 zeta config get prompt.duration  # read one setting
@@ -130,7 +129,7 @@ zeta update                      # git pull + reinstall (refuses on a dirty tree
 | **20 segments** | dir, git, langs, duration, clock, exit status, kube, aws, docker, venv, battery, jobs, elevated, history, host, date… |
 | **10 plugins** | core (`take`, `up`, `extract`), git, z, history, docker, dotnet, python, clip, dirhistory, fetch |
 | **`z` jump** | frecency index: `z part-of-path`, `z -l`, `z -` — **same index in PowerShell and bash** |
-| **Windows Terminal** | a real profile fragment with a matching colour scheme, prompt marks and scrollbar marks |
+| **Windows Terminal** | a real profile fragment with a matching colour scheme (named by the theme), the configured font size, prompt marks and scrollbar marks |
 | **Glyph fallback** | nerd → unicode → ascii, auto-detected, so no boxes on a fresh Windows install; the ASCII tier is plain text with no `+-` box art |
 | **Polished defaults** | Windows Terminal switches to UTF-8 automatically (5.1 keeps `╭─ ❯`); home shows a single `~`; git colour follows state; timing starts at 500 ms |
 | **Theme & config tools** | `zeta theme next/prev`, `zeta config get/set`, `zeta segments`, and Tab completion for `zeta` commands, themes, plugins, shells and new NOVA actions in PowerShell and Git Bash |
@@ -203,8 +202,9 @@ so use a tab when you need two independent sessions.
 Bash is not a second-class guest. `zeta shell bash` hands bash a generated theme file, so the
 bash prompt renders the **same theme**: same pill, same colours, same glyphs, same truncation.
 Gradient pills are compiled into `theme.bash` and rendered per character in truecolor too;
-regression tests assert the visible prompt, the gradient pill length and every non-gradient
-colour byte match. The context segment matches too: an
+the generated theme also exports compact xterm lookup tables for constant-time 256/16-colour
+quantisation, and rendered pills are cached across prompts. Regression tests assert the
+visible prompt, the gradient pill length and every non-gradient colour byte match. The context segment matches too: an
 elevated shell shows the lock and user, and SSH shows the arrow and user@host. Regression tests
 assert the two prompts match after stripping ANSI, both under home and outside it, and in the
 Windows temp folder.
@@ -298,7 +298,9 @@ The same palette also drives the rest of the shell through resolved theme surfac
   win).
 - **Studio and diagnostics:** Studio previews syntax, completion and feature colours live;
   `zeta doctor` reports theme wiring and theme contrast; `zeta theme preview [name]` shows
-  every surface and lists palette pairs that are hard to read under WCAG AA.
+  every surface, a row of palette swatches and the WCAG AA contrast report. All 8 shipped
+  themes pass all 27 checked pairs; the suite also tests the warning path with a temporary
+  low-contrast probe theme.
 
 ### Plugins
 
@@ -397,7 +399,7 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 | [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
-| [`docs/index.html`](docs/index.html) | The landing page for the site |
+| [`index.html`](index.html) | The landing page for the site (GitHub Pages and Freebuff Sites) |
 | [`tests/Verify.ps1`](tests/Verify.ps1) | 86 checks, no Pester needed |
 | [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |

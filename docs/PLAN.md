@@ -4,8 +4,8 @@
 > have (every cmdlet, every module, every .NET type), a modern prompt/framework on top.
 
 Status: **v2.1.2 "NOVA" implemented** (default `nova` theme, 8 themes including the light
-`polar` theme, gradient pills everywhere, shell integration, `zeta dash` HUD, `zeta nova`,
-packaging + release workflow). The 1.1.0 snapshot lives at tag `v1.1.0` / branch
+`polar` theme, gradient pills everywhere, all 8 themes pass WCAG AA contrast, shell
+integration, `zeta dash` HUD, `zeta nova`, packaging + release workflow). The 1.1.0 snapshot lives at tag `v1.1.0` / branch
 `snapshot/v1.1.0`. See `README.md`, `CHANGELOG.md` and `docs/MEASURED.md`.
 
 ---
@@ -45,7 +45,8 @@ The question "ps1 or rust?" is a false binary. Both, with a hard boundary.
 | first render in a process (JIT) | up to ~140–185 ms, once (2.0.0 run) |
 | startup to first prompt (5.1, OneDrive profile) | ~1.1 s (1.0.0 measurement, not re-measured) |
 | sensor binary | 279 KB, zero crates, 8 Rust unit tests |
-| PowerShell suite | 75/75 on 5.1 and on PS 7 |
+| prompt render, warm async re-check (2.1.0) | 6.86 ms P50 on 5.1, 3.97 ms P50 on PS 7.6.11 (40 samples, loaded machine) |
+| PowerShell suite | 86/86 on 5.1 and on PS 7 (2.1.2) |
 
 The ~3.9× gap on 5.1 (4.0× on PS 7) between blocking and async rendering is the justification for
 the whole cache + worker design. What is *not* separately measured: `zeta-core git` versus `git status` in
@@ -228,7 +229,14 @@ semantic prompt marks, OSC 7 / OSC 9;9 cwd, OSC 9;4 progress reset/spinner, OSC 
 directory, OSC 777 long-command notifications, Windows Terminal `autoMarkPrompts` /
 `showMarksOnScrollbar`, `zeta dash` (text + live watch + JSON + plain), `zeta nova`, `zeta banner`,
 `Install-ZetaProfile`, `package.ps1` (zip, nupkg, sha256, bootstrap installer) and a tag-driven
-GitHub release workflow. 85 PowerShell checks on 5.1 and 7.
+GitHub release workflow. 86 PowerShell checks on 5.1 and 7.
+
+**v2.1 polish (shipped)** — light `polar` theme (8 themes total), gradient directory pills
+on every shipped theme, gradient rule and sparkline in the HUD and banner, palette swatches
+in `zeta theme preview`, theme-driven terminal scheme name and font size, shared
+gradient/segment/git/dashboard helpers, constant-time Bash colour quantisation with a
+rendered-pill cache (2.1.1), and WCAG AA accessible palettes for all shipped themes (2.1.2).
+86 PowerShell checks on 5.1 and 7.
 
 **Next** — a full-screen interactive TUI (fuzzy dir/file jump, git branch switch, process
 killer); persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); bash/zsh
@@ -363,7 +371,7 @@ These are the rules the implementation was actually held to, not aspirations:
 5. **No network, no remote code.** Prompt time makes zero network calls; plugins are local files;
    `Update-Zeta` only runs the installer from the checkout it already trusts, and refuses on a
    dirty tree.
-6. **Verification before claims.** 8 Rust tests + 85 PowerShell assertions on 5.1 and 7, and an
+6. **Verification before claims.** 8 Rust tests + 86 PowerShell assertions on 5.1 and 7, and an
    explicit "not verified" list for anything a non-interactive environment cannot honestly cover.
 7. **Atomic user state.** Config and frecency writes are temp-file-and-rename or append-only, so
    a killed process cannot corrupt them.

@@ -1,7 +1,8 @@
 # I turned my PowerShell into an editor
 
 *A prompt framework with themes, plugins, a Rust sensor, a Bash bridge and a
-theme editor. 5.5 ms per prompt on Windows PowerShell 5.1, 3.4 ms on PowerShell 7.*
+theme editor. 6.8 ms per prompt on Windows PowerShell 5.1, 3.4 ms on PowerShell 7
+(NOVA default theme, async warm).*
 
 I use PowerShell all day. I like it. What I did not like was the flat prompt, the
 copy-pasted profile, and the small commands I type every day that I had no place
@@ -14,24 +15,28 @@ Zeta does not replace PowerShell. Every cmdlet, module and .NET type stays. Zeta
 adds a prompt, a plugin loader, a directory jump, a terminal theme and a bridge to
 Git Bash.
 
-## Update: 2.0.0 NOVA
+## Update: 2.1.2 NOVA
 
-Version 2.0.0 is the futuristic refresh. The old 1.1.0 code is saved as tag
+Version 2.0.0 was the futuristic refresh. The old 1.1.0 code is saved as tag
 `v1.1.0` and branch `snapshot/v1.1.0`.
 
 Version 2.1.0 polishes it: a light `polar` theme (8 themes total), gradient directory
 pills on every shipped theme, a gradient rule and sparkline in the HUD and banner,
 palette swatches in `zeta theme preview`, theme-driven terminal scheme names and font
 size, and a cleanup pass that shares the gradient, segment-style, git-summary and
-dashboard data code between PowerShell and Bash. Version 2.1.1 then speeds up Bash
-gradients with constant-time 256/16-colour quantisation and a rendered-pill cache, and
-2.1.2 raises the low-contrast palette entries so all 8 shipped themes pass WCAG AA.
+dashboard data code between PowerShell and Bash. Version 2.1.1 speeds up Bash gradients
+with constant-time 256/16-colour quantisation (exported xterm lookup tables) and a
+rendered-pill cache. Version 2.1.2 raises the low-contrast `muted` and `err` entries in
+`tokyo-night`, `nord`, `gruvbox-dark` and `catppuccin-mocha`, so all 8 shipped themes
+pass all 27 WCAG AA checks.
 
 - **`nova` theme (new default):** deep-space palette with a gradient directory pill
   (ion cyan to violet to plasma magenta), git pill, duration, battery, date and clock.
+  8 themes ship in total, including the light `polar` theme.
 - **Gradient engine:** multi-stop text and background gradients in truecolor, with
   256 and 16-colour quantisation. Git Bash compiles the same stops and renders the
-  same per-character gradient pill in truecolor, 256 and 16-colour modes.
+  same per-character gradient pill in truecolor, 256 and 16-colour modes; its
+  quantiser is constant-time and rendered pills are cached across prompts.
 - **Terminal protocols:** OSC 133 A/B/C/D prompt marks, OSC 7 and OSC 9;9 working
   directory, OSC 9;4 taskbar spinner/clear, OSC 8 clickable directory link, and
   OSC 777 notification for commands longer than 10 seconds. The Windows Terminal
@@ -41,6 +46,9 @@ gradients with constant-time 256/16-colour quantisation and a rendered-pill cach
   it live; `-Json` and `-Plain` are available for scripts.
 - **`zeta nova`:** one command to apply the theme, protocols, banner and terminal
   profile. `Install-ZetaProfile` covers feed/Gallery installs.
+- **Theme preview and contrast:** `zeta theme preview <name>` shows every themed
+  surface, a row of palette swatches and the WCAG AA contrast report. All 8 shipped
+  themes pass all 27 checked pairs.
 - **Packaging:** `package.ps1` builds `Zeta.zip`, `Zeta-<version>.zip`,
   `Zeta.<version>.nupkg`, a staging tree and SHA256 checksums. A tag push runs the
   release workflow. Anyone can install with one line:
@@ -49,6 +57,8 @@ gradients with constant-time 256/16-colour quantisation and a rendered-pill cach
 The new default prompt was measured on 2026-12-17, width 100, truecolour, unicode,
 no repository in the folder: **3.42 ms** P50 on PowerShell 7.6.11 and **6.75 ms** on
 Windows PowerShell 5.1 (async, warm). Synchronous rendering is 13.54 ms and 26.42 ms.
+A 40-sample warm async re-check on 2.1.0 measured **3.97 ms** on PowerShell 7.6.11 and
+**6.86 ms** on Windows PowerShell 5.1, within noise.
 Two slow sensors were fixed on the way: battery now uses the WinForms power-status
 API, and language detection uses native filtered file lookups instead of scanning
 whole parent folders with `Get-ChildItem`.
@@ -63,7 +73,8 @@ whole parent folders with `Get-ChildItem`.
 There are 20 segments: directory, git branch and status, language markers,
 Kubernetes and AWS context, virtualenv, last exit code, command duration and a
 clock. A theme is a JSON file that names the segments, their colours and their
-style. Seven ship with it (`nova` is the default), and `zeta theme set nord` takes
+style. Eight ship with it (`nova` is the default, plus the light `polar` theme), every
+one paints the directory pill with a palette gradient, and `zeta theme set nord` takes
 effect at once.
 
 ## The `+-` prompt was a fallback
@@ -107,22 +118,25 @@ The fix is two parts:
 2. A **renderer** draws segments from a cache. If the cache is stale, the prompt
    draws what it has and asks the worker for a fresh reading.
 
-Measured on my machine, width 100, truecolour, no repository in the folder:
+Measured on my machine, width 100, truecolour, no repository in the folder, NOVA
+default theme (2026-12-17):
 
 | Host | Mode | P50 | P95 |
 |---|---|---|---|
-| Windows PowerShell 5.1 | async | **5.50 ms** | 10.88 ms |
-| Windows PowerShell 5.1 | blocking | 14.61 ms | 49.50 ms |
-| PowerShell 7.6.11 | async | **3.38 ms** | 7.03 ms |
-| PowerShell 7.6.11 | blocking | 11.73 ms | 22.45 ms |
+| Windows PowerShell 5.1 | async (warm) | **6.75 ms** | 10.53 ms |
+| Windows PowerShell 5.1 | blocking | 26.42 ms | 29.15 ms |
+| PowerShell 7.6.11 | async (warm) | **3.42 ms** | 6.07 ms |
+| PowerShell 7.6.11 | blocking | 13.54 ms | 17.46 ms |
 
-The asynchronous path is 2.7 times faster on 5.1 and 3.5 times faster on 7. (The
-1.0.0 run on PowerShell 7.6.6 measured 4.48 ms and 2.05 ms; both runs are in
+The asynchronous path is 3.9 times faster on 5.1 and 4.0 times faster on 7 for the
+richer NOVA prompt. (Earlier runs: 1.0.0 on PowerShell 7.6.6 measured 4.48 ms; 1.1.0
+with the `zeta` theme measured 5.50 ms on 5.1 and 3.38 ms on 7.6.11. A 40-sample warm
+re-check on 2.1.0 measured 6.86 ms and 3.97 ms, within noise. All runs are in
 `docs/MEASURED.md`.)
 
 Startup is the honest weak point: 661 ms to the first prompt on PowerShell 7 and
-about 1.1 s on 5.1. Most of that is module import and the one-time worker
-warm-up, not the prompt.
+about 1.1 s on 5.1 (measured on 1.0.0; not re-measured since). Most of that is module
+import and the one-time worker warm-up, not the prompt.
 
 ## The sensor is written twice
 
@@ -144,7 +158,9 @@ process cannot change its parent's directory, so Zeta writes the path to a file
 and reads it on return. It sounds small. It removes a daily annoyance.
 
 **`Install-ZetaTerminalProfile`** writes a Windows Terminal fragment with a
-matching colour scheme and a profile called `Zeta - <theme>`. It never edits
+matching colour scheme — named by the theme's `terminal.name`, for example
+`Zeta Polar` or `Zeta Tokyo Night` — and a profile called `Zeta - <theme>` whose font
+size follows `terminal.fontSize` in `config.json` (default 11). It never edits
 `settings.json`. Windows Terminal reads fragments from the user folder, so a bad
 theme cannot break your settings.
 
@@ -168,7 +184,8 @@ palette and previews the prompt, syntax line, completion dropdown and feature
 colours. No Node, no web server module, no network: a raw listener and a token
 that guards every save. Save, and both the PowerShell and the Bash prompt pick up
 the change without a restart. `zeta theme preview <name>` shows the same surfaces
-in the terminal, including autocomplete, formatting, file listings and tab colours.
+in the terminal, including autocomplete, formatting, file listings and tab colours,
+plus a row of palette swatches and the WCAG AA contrast report.
 
 ## Testing
 
@@ -185,12 +202,17 @@ catalogue, the terminal fragment and the doctor. The NOVA checks cover the
 gradient helpers and theme, the exact OSC protocol bytes, live-prompt integration
 and clickable directory, clean capture mode, the dashboard (text, JSON, banner),
 `zeta nova` persistence, new completion words and the prompt marks in the terminal
-fragment. A NOVA parity check compares the Bash and PowerShell prompts: visible
+fragment. The 2.1 checks cover gradient pills on every shipped theme, the light
+`polar` palette and WCAG AA contrast (all 8 shipped themes pass all 27 pairs; a
+temporary low-contrast `contrast-probe` theme exercises the warning paths in preview
+and doctor), the three-line banner, plain dashboard output with no ANSI, the terminal
+fragment's theme scheme name and font size, and the constant-time Bash quantiser and
+pill cache. A NOVA parity check compares the Bash and PowerShell prompts: visible
 text, gradient pill length and every non-gradient colour byte must match (one RGB
 channel can differ by 1 at a rounding boundary because .NET uses doubles and Bash
 uses exact rationals). Both parity comparisons strip ANSI and mask the clock so a
 minute rollover cannot make them flake. It passes on Windows PowerShell 5.1
-(75/75) and on PowerShell 7 (75/75).
+(86/86) and on PowerShell 7 (86/86).
 
 ## Install
 
@@ -209,12 +231,14 @@ profile and your `~/.bashrc`. No admin rights.
 
 - PowerShell Gallery publishing is wired into the release workflow, but needs a
   `PSGALLERY_API_KEY` secret; until then use the one-line installer, zip or nupkg.
-- The Bash half has fewer segments than the PowerShell half (gradient pills are
-  supported).
-- Startup was 661 ms on PowerShell 7 and about 1.1 s on 5.1 in 1.0.0 and was not
-  re-measured in 2.0.0. That is still the honest weak point.
+- The Bash half has fewer segments than the PowerShell half: 13 of the 20 render in
+  Bash, while `psversion`, `jobs`, `admin`, `docker`, `history`, `hostname` and `cwd`
+  are PowerShell-only. Gradient pills and the whole theme system are shared.
+- Startup was 661 ms on PowerShell 7 and about 1.1 s on 5.1 in 1.0.0 and has not been
+  re-measured since. That is still the honest weak point.
 - CI runs the suites on Windows, but no human has checked how the prompt feels in
   a live Windows Terminal tab yet; the prompt text and encoding switch are verified
   from a process launched with `WT_SESSION` set.
 
-Source, tests and the measured numbers: <https://github.com/Bindles/zeta>.
+Source, tests, the landing page and the measured numbers:
+<https://github.com/Bindles/zeta> · <https://bindles.github.io/zeta/>.

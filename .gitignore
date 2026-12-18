@@ -4,6 +4,9 @@ crates/zeta-core/target/
 crates/zeta-core/Cargo.lock
 target/
 
+# Freebuff Sites build output
+/freebuff-sites-build/
+
 # Editor and OS noise
 .vscode/
 .idea/

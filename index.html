@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeta 2.1.2 NOVA — the futuristic shell layer for PowerShell</title>
+<meta name="description" content="Zeta 2.1.2 NOVA: a themeable prompt with gradient pills, 8 dark and light themes that all pass WCAG AA contrast, shell integration, a live command deck, plugins, a Rust sensor and a Git Bash bridge for Windows PowerShell and PowerShell 7.">
+<style>
+  :root {
+    --bg: #05060f; --surface: #0a0f24; --surface2: #131b3d;
+    --text: #e8f0ff; --muted: #7c8bb8; --accent: #00e5ff; --info: #8b5cf6;
+    --magenta: #ff2bd6; --ok: #38ff9c; --warn: #ffd23f; --err: #ff3b6b;
+    --grad: linear-gradient(90deg, #00e5ff, #8b5cf6, #ff2bd6);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background:
+      radial-gradient(1000px 520px at 15% -10%, #131b3d 0%, transparent 60%),
+      radial-gradient(800px 420px at 95% 0%, #2a0b3d 0%, transparent 55%),
+      var(--bg);
+    color: var(--text); font: 16px/1.65 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 72px 0 36px; }
+  .kicker {
+    display: inline-block; font-size: 12px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent); border: 1px solid #00e5ff44; border-radius: 999px; padding: 4px 12px;
+    margin-bottom: 18px; background: #00e5ff0d;
+  }
+  h1 { font-size: clamp(38px, 6vw, 62px); line-height: 1.04; margin: 0 0 16px; letter-spacing: -1.4px; font-weight: 800; }
+  h1 .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: 19px; color: var(--muted); max-width: 680px; margin: 0 0 24px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
+  .badges span { border: 1px solid #ffffff1c; border-radius: 999px; padding: 3px 12px; background: #ffffff06; }
+  .badges .v { color: var(--ok); border-color: #38ff9c44; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0; }
+  .btn { display: inline-block; padding: 9px 18px; border-radius: 999px; border: 1px solid #ffffff26; color: var(--text); font-size: 14px; font-weight: 600; }
+  .btn:hover { text-decoration: none; border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--grad); border: 0; color: #05060f; }
+  .btn.primary:hover { color: #05060f; filter: brightness(1.08); }
+  .terminal {
+    background: #03040a; border: 1px solid #00e5ff26; border-radius: 12px;
+    box-shadow: 0 22px 70px #000a, 0 0 40px #00e5ff12;
+    padding: 18px 20px; font: 12.5px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, monospace;
+    white-space: pre; overflow-x: auto; margin: 30px 0 10px; color: #cfd9f5;
+  }
+  .terminal .dim { color: var(--muted); }
+  .terminal .cy { color: var(--accent); }
+  .terminal .vi { color: #a78bfa; }
+  .terminal .mg { color: var(--magenta); }
+  .terminal .ok { color: var(--ok); }
+  .terminal .warn { color: var(--warn); }
+  .terminal .rule { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .terminal .pillcyan { background: #00e5ff; color: #05060f; font-weight: 700; padding: 1px 4px; border-radius: 3px 0 0 3px; }
+  .terminal .pillvi { background: #8b5cf6; color: #05060f; font-weight: 700; padding: 1px 4px; }
+  .terminal .pillmg { background: #ff2bd6; color: #05060f; font-weight: 700; padding: 1px 4px; border-radius: 0 3px 3px 0; }
+  section { padding: 44px 0; border-top: 1px solid #ffffff10; }
+  h2 { font-size: 26px; margin: 0 0 18px; letter-spacing: -.4px; }
+  h3 { font-size: 17px; margin: 0 0 6px; }
+  p { margin: 0 0 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+  .card {
+    background: linear-gradient(180deg, #0d1228d9, #0a0f24d9); border: 1px solid #ffffff12;
+    border-radius: 12px; padding: 18px;
+  }
+  .card:hover { border-color: #00e5ff4d; }
+  .card p { color: var(--muted); font-size: 14.5px; margin: 0; }
+  .card code { color: var(--accent); }
+  pre {
+    background: #03040a; border: 1px solid #ffffff14; border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto; font: 13px/1.65 "Cascadia Code", Consolas, monospace;
+  }
+  code { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #ffffff10; }
+  th { color: var(--muted); font-weight: 600; }
+  footer { padding: 36px 0 64px; color: var(--muted); font-size: 14px; }
+  .note { color: var(--muted); font-size: 13.5px; }
+  .themes { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  .themes span { border: 1px solid #ffffff1c; border-radius: 8px; padding: 5px 11px; font: 12.5px "Cascadia Code", Consolas, monospace; color: var(--muted); }
+  .themes .now { color: #05060f; background: var(--grad); border: 0; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <span class="kicker">v2.1.2 · NOVA</span>
+    <h1>The futuristic shell layer for <span class="grad">PowerShell</span>.</h1>
+    <p class="lede">Gradient pills, terminal protocols that talk to your emulator, a live orbital
+      command deck, 8 dark and light themes that all pass WCAG AA contrast, 10 plugins, a
+      zero-dependency Rust sensor, and Git Bash in the same window. Every cmdlet still works.
+      Nothing is replaced.</p>
+    <div class="badges">
+      <span class="v">v2.1.2 NOVA</span>
+      <span>PowerShell 5.1 and 7</span>
+      <span>Windows</span>
+      <span>8 themes</span>
+      <span>20 segments</span>
+      <span>10 plugins</span>
+      <span>86 checks</span>
+      <span>MIT</span>
+    </div>
+    <p class="cta"><a class="btn primary" href="#install">Install in one line</a><a class="btn" href="https://github.com/Bindles/zeta/releases/tag/v2.1.2">Release notes v2.1.2</a><a class="btn" href="https://github.com/Bindles/zeta">GitHub source</a></p>
+
+    <div class="terminal"><span class="dim">╭─</span> <span class="vi">▸</span> <span class="pillcyan"> ~/dev/zeta </span><span class="pillvi"> ▸ </span><span class="pillmg"> ◆ main ↑1 ?3 </span> <span class="cy">▸ rust 1.100</span>          <span class="warn">◴ 1.24s</span>  <span class="cy">14:03</span>
+<span class="dim">╰─</span><span class="mg">❯</span> zeta dash
+<span class="cy">  ZETA // NOVA</span> <span class="dim">· ORBITAL COMMAND DECK</span>          <span class="dim">v2.1.2 · Windows Terminal · 14:03</span>
+  <span class="rule">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>
+
+  <span class="cy">▸ CORE</span>                                      <span class="mg">▸ ORBIT</span>
+  <span class="dim">host</span>       dev-rig                          <span class="dim">path</span>       ~/dev/zeta
+  <span class="dim">shell</span>      PS 7.6 (Core)                    <span class="dim">git</span>        <span class="ok">◆ main</span> ↑1 ?3
+  <span class="dim">theme</span>      <span class="cy">nova</span>                             <span class="dim">features</span>   marks on · notify on · links on
+  <span class="dim">banner</span>     <span class="ok">online</span>                           <span class="dim">clock</span>      <span class="cy">14:03</span>
+
+  <span class="dim">╭─ PULSE ──────────────────────────────────────────────────────────╮</span>
+  <span class="dim">│</span> <span class="cy">LATENCY PULSE</span>  <span class="cy">▁▂▃▅▆▇█▇▆▅▃▂▁</span>  <span class="dim">last 3.42 ms · avg 3.51 ms</span>  <span class="dim">│</span>
+  <span class="dim">╰──────────────────────────────────────────────────────────────────╯</span></div>
+  </header>
+
+  <section>
+    <h2>NOVA: what is new in 2.1</h2>
+    <div class="grid">
+      <div class="card"><h3>2.1.0 polish</h3><p>New light <code>polar</code> theme, gradient directory pills on every shipped theme, a gradient HUD rule and sparkline, palette swatches in <code>zeta theme preview</code>, and theme-driven terminal scheme names and font size.</p></div>
+      <div class="card"><h3>2.1.1 faster Bash gradients</h3><p>Compact xterm lookup tables make 256- and 16-colour Bash quantisation constant-time, and rendered gradient pills are cached across prompts, so repeat prompts skip the per-character interpolation.</p></div>
+      <div class="card"><h3>2.1.2 accessible palettes</h3><p>Low-contrast <code>muted</code> and <code>err</code> entries were raised in <code>tokyo-night</code>, <code>nord</code>, <code>gruvbox-dark</code> and <code>catppuccin-mocha</code>. All 8 shipped themes now pass all 27 WCAG AA checks.</p></div>
+      <div class="card"><h3>Gradient engine</h3><p>Multi-stop foreground gradients and per-character background gradients in truecolor, quantised for 256 and 16-colour terminals. The <code>nova</code> theme is the new default, and every shipped theme paints the directory pill with a palette gradient in PowerShell and Git Bash.</p></div>
+      <div class="card"><h3>Terminal protocols</h3><p>OSC 133 prompt marks, OSC 7 / OSC 9;9 working directory, OSC 9;4 taskbar spinner, OSC 8 clickable directory, and OSC 777 notification for long commands.</p></div>
+      <div class="card"><h3><code>zeta dash</code></h3><p>An orbital command deck with host, git, languages, sensor, worker, plugins, cache and boot telemetry, and a gradient latency sparkline. <code>watch</code>, <code>json</code> and <code>plain</code> modes included.</p></div>
+      <div class="card"><h3>CTA-2048 prompt marks</h3><p>The Windows Terminal fragment turns on <code>autoMarkPrompts</code> and <code>showMarksOnScrollbar</code>, so command marks appear in the scrollbar.</p></div>
+      <div class="card"><h3><code>zeta nova</code></h3><p>One command enables the theme, shell integration, notifications, hyperlinks and the NOVA startup banner, and installs the terminal profile.</p></div>
+      <div class="card"><h3>Install anything</h3><p>One-line release installer with SHA256 verification, zip bundle, Gallery <code>.nupkg</code>, staging tree, and a tag-driven release workflow.</p></div>
+      <div class="card"><h3>Fast sensors, honest numbers</h3><p>Battery reads use the WinForms power API and language detection uses native filtered lookups. NOVA async prompt: <strong>3.42 ms</strong> P50 on PowerShell 7, <strong>6.75 ms</strong> on 5.1; a 40-sample 2.1.0 warm re-check measured 3.97 ms and 6.86 ms.</p></div>
+      <div class="card"><h3>More commands</h3><p><code>zeta dash</code>, <code>zeta nova</code>, <code>zeta banner</code>, <code>zeta theme preview</code>, <code>zeta theme next/prev</code>, <code>zeta config get/set</code>, <code>zeta segments</code>, <code>Install-ZetaProfile</code>.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Install</h2>
+    <pre># one line, no admin, no clone (downloads the latest release + verifies its SHA256)
+irm https://github.com/Bindles/zeta/releases/latest/download/install.ps1 | iex
+
+# or from a checkout
+git clone https://github.com/Bindles/zeta
+cd zeta
+.\install.ps1</pre>
+    <p class="note">Copies the module to your user module folder for both PowerShell editions,
+      builds the Rust sensor when <code>cargo</code> is present, adds a marked block to your
+      PowerShell profile and <code>~/.bashrc</code>, and prints a prompt preview. No admin
+      rights. No system-wide change. Releases also ship <code>Zeta.zip</code>,
+      <code>Zeta-2.1.2.zip</code>, <code>Zeta.2.1.2.nupkg</code>, <code>install.ps1</code> and
+      <code>Zeta.sha256</code>.</p>
+  </section>
+
+  <section>
+    <h2>Daily use</h2>
+    <pre>zeta dash                # orbital command deck
+zeta dash watch          # live HUD
+zeta nova                # apply NOVA mode
+zeta banner              # print the NOVA banner
+zeta theme list          # 8 themes
+zeta theme preview polar # surfaces, swatches and WCAG AA contrast
+zeta theme set nord      # save and apply
+zeta segments            # 20 segments, with descriptions
+zeta theme edit          # open the colour editor
+zeta plugin add docker
+zeta completion menu     # Tab opens the dropdown
+zeta shell bash          # bash here, back to this folder
+zeta doctor              # what is missing, and why
+zeta bench               # prompt latency percentiles</pre>
+  </section>
+
+  <section>
+    <h2>Fast, because the prompt never waits</h2>
+    <p>Slow state comes from a sensor. The prompt draws from a cache, then refreshes in the
+      background. Measured with <code>Measure-ZetaPrompt</code> on 2026-12-17 with the NOVA
+      default theme, width 100, truecolour, unicode glyphs, no repository in the folder:</p>
+    <table>
+      <tr><th>Host</th><th>Mode</th><th>P50</th><th>P95</th></tr>
+      <tr><td>Windows PowerShell 5.1</td><td>async (warm)</td><td><strong>6.75 ms</strong></td><td>10.53 ms</td></tr>
+      <tr><td>Windows PowerShell 5.1</td><td>synchronous</td><td>26.42 ms</td><td>29.15 ms</td></tr>
+      <tr><td>PowerShell 7.6.11</td><td>async (warm)</td><td><strong>3.42 ms</strong></td><td>6.07 ms</td></tr>
+      <tr><td>PowerShell 7.6.11</td><td>synchronous</td><td>13.54 ms</td><td>17.46 ms</td></tr>
+    </table>
+    <p class="note">The async design is worth about 3.9× on 5.1 and 4.0× on PS7 against the
+      blocking path. A 40-sample warm async re-check on 2.1.0 measured 3.97 ms P50 on
+      PowerShell 7 and 6.86 ms on 5.1, within noise of the 2.0.0 run above (first render in
+      a process was slower: 5.91 ms and 8.99 ms on a loaded machine). Full detail, earlier
+      runs and the honest limits are in <code>docs/MEASURED.md</code>.</p>
+  </section>
+
+  <section>
+    <h2>What you get</h2>
+    <div class="grid">
+      <div class="card"><h3>A prompt with 20 segments</h3><p>Directory, git branch and status, languages, Kubernetes and AWS context, virtualenv, exit code, duration, battery, date, clock. Left and right aligned.</p></div>
+      <div class="card"><h3>8 themes, light and dark</h3><p>Seven dark themes plus the light <code>polar</code> theme, one JSON each. Gradient pills on every theme, all 8 pass WCAG AA contrast, and each theme also themes your Windows Terminal window.</p></div>
+      <div class="card"><h3>10 plugins</h3><p>core, git, z, history, dirhistory, docker, dotnet, python, fetch, clip. Enable one by name.</p></div>
+      <div class="card"><h3>Three completion modes</h3><p>Tab cycles inline, opens a menu, or adds history predictions. Shift+Tab always has the other style.</p></div>
+      <div class="card"><h3>Git Bash in the same window</h3><p><code>zeta shell bash</code> starts bash here and returns you to the directory bash ended in. The same gradient pill renders in truecolor, 256 and 16 colours.</p></div>
+      <div class="card"><h3>A theme editor</h3><p><code>zeta theme edit</code> opens a local page. Change a colour, save, and both prompts update without a restart.</p></div>
+    </div>
+    <div class="themes">
+      <span class="now">nova</span><span>polar</span><span>zeta</span><span>tokyo-night</span><span>catppuccin-mocha</span>
+      <span>nord</span><span>gruvbox-dark</span><span>synthwave</span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Read more</h2>
+    <p><a href="https://github.com/Bindles/zeta/blob/main/CHANGELOG.md">Changelog — what is in 2.1.2 NOVA</a></p>
+    <p><a href="https://github.com/Bindles/zeta/releases/tag/v2.1.2">Release v2.1.2 — assets and checksums</a></p>
+    <p><a href="https://github.com/Bindles/zeta/blob/main/docs/BLOG.md">Why I built it, and what the numbers say</a></p>
+    <p><a href="https://github.com/Bindles/zeta/blob/main/docs/MEASURED.md">Every measurement, with host and command</a></p>
+    <p><a href="https://github.com/Bindles/zeta/releases">Releases, zip bundles and checksums</a></p>
+    <p><a href="https://github.com/Bindles/zeta">Source, tests and issues on GitHub</a></p>
+    <p class="note">Old version preserved as tag <code>v1.1.0</code> and branch
+      <code>snapshot/v1.1.0</code>. Gradient pills render per character in PowerShell and
+      Git Bash in truecolor, 256-colour and 16-colour modes; Bash quantises in constant time
+      and caches rendered pills.</p>
+  </section>
+
+  <footer>
+    MIT licensed. Built for Windows PowerShell 5.1 and PowerShell 7.
+  </footer>
+</div>
+</body>
+</html>

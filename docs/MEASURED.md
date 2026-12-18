@@ -82,7 +82,7 @@ per render.
 
 ## Startup (fresh process → first prompt)
 
-Measured on 1.0.0; not re-measured in 1.1.0 or 2.0.0 (2.0 adds a one-time WinForms load for
+Measured on 1.0.0; not re-measured in 1.1.0, 2.0.0 or 2.1.x (2.0 adds a one-time WinForms load for
 the battery sensor and an optional startup banner).
 
 | Host | Import | Initialize | First `prompt` | **Time to prompt** |
@@ -231,7 +231,7 @@ screenshot), legacy conhost rendering on 5.1, and interactive PSReadLine redraw 
 Gradient pills, OSC sequences and the banner were verified as strings from fresh processes, not
 screenshotted in a Windows Terminal tab.
 
-## NOVA polish (2.1.0)
+## NOVA polish (2.1.x)
 
 | Assertion | Result |
 |---|---|
@@ -259,7 +259,7 @@ run in the same process was slower, 5.91 ms and 8.99 ms, on a loaded machine).
    only. The `unicode` prompt was captured after the 1.1.0 install and the `ascii` fallback was
    inspected in text, but neither was re-screenshotted in a terminal window.
 3. **Windows Terminal fragment appearance** — generated and validated as JSON; the themed
-   `Zeta - <theme>` tab has not been screenshotted.
+   `Zeta - <theme>` profile and its `terminal.name` colour scheme have not been screenshotted.
 4. **Non-Windows hosts** — nothing was run on macOS/Linux; the code paths exist but are
    untested, so no claim is made.
 5. **Bash completion colours after a live theme switch** — readline reads `LS_COLORS` at
