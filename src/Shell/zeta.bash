@@ -345,12 +345,193 @@ __zeta_seg_context() {
     fi
 }
 
+# Strip leading and trailing whitespace from $1 and put the result in REPLY.
+__zeta_trim() {
+    local value=$1
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%"${value##*[![:space:]]}"}
+    REPLY=$value
+}
+
+# Detect project languages from marker files with the same walk and limits as PowerShell's
+# Get-ZetaSensorLangs: four directory levels, node/python/rust/dotnet/go order, first three.
+__zeta_seg_langs() {
+    local -a names=() versions=()
+    local probe=$PWD
+    local depth kind parent version line file re venv content proj f
+    for (( depth=0; depth<4; depth++ )); do
+        [ -d "$probe" ] || break
+        for kind in node python rust dotnet go; do
+            [ ${#names[@]} -lt 3 ] || break
+            case " ${names[*]} " in
+                *" $kind "*) continue ;;
+            esac
+            version=''
+            case "$kind" in
+                node)
+                    [ -f "$probe/package.json" ] || continue
+                    if [ -f "$probe/.nvmrc" ]; then
+                        IFS= read -r line < "$probe/.nvmrc" || true
+                        __zeta_trim "$line"
+                        version=$REPLY
+                        while [[ $version == v* ]]; do version=${version#v}; done
+                    fi
+                    ;;
+                python)
+                    [ -f "$probe/pyproject.toml" ] || [ -f "$probe/requirements.txt" ] || [ -n "${VIRTUAL_ENV:-}" ] || continue
+                    if [ -f "$probe/.python-version" ]; then
+                        IFS= read -r line < "$probe/.python-version" || true
+                        __zeta_trim "$line"
+                        version=$REPLY
+                    fi
+                    if [ -z "$version" ] && [ -n "${VIRTUAL_ENV:-}" ]; then
+                        venv=${VIRTUAL_ENV%/}
+                        while [[ $venv == */ || $venv == *\\ ]]; do
+                            venv=${venv%/}
+                            venv=${venv%\\}
+                        done
+                        version=${venv##*/}
+                        version=${version##*\\}
+                    fi
+                    ;;
+                rust)
+                    [ -f "$probe/Cargo.toml" ] || continue
+                    if [ -f "$probe/rust-toolchain.toml" ]; then
+                        re='channel[[:space:]]*=[[:space:]]*"([^"]+)"'
+                        while IFS= read -r line || [ -n "$line" ]; do
+                            line=${line%$'\r'}
+                            if [[ $line =~ $re ]]; then version=${BASH_REMATCH[1]}; break; fi
+                        done < "$probe/rust-toolchain.toml"
+                    fi
+                    ;;
+                dotnet)
+                    proj=0
+                    for f in "$probe"/*.csproj "$probe"/*.fsproj "$probe"/*.sln; do
+                        if [ -f "$f" ]; then proj=1; break; fi
+                    done
+                    [ "$proj" -eq 1 ] || continue
+                    if [ -r "$probe/global.json" ]; then
+                        content=$(<"$probe/global.json")
+                        re='"sdk"[[:space:]]*:[[:space:]]*\{[^}]*"version"[[:space:]]*:[[:space:]]*"([^"]+)"'
+                        if [[ $content =~ $re ]]; then version=${BASH_REMATCH[1]}; fi
+                    fi
+                    ;;
+                go)
+                    [ -f "$probe/go.mod" ] || continue
+                    re='^go[[:space:]]+([0-9.]+)'
+                    while IFS= read -r line || [ -n "$line" ]; do
+                        line=${line%$'\r'}
+                        if [[ $line =~ $re ]]; then version=${BASH_REMATCH[1]}; break; fi
+                    done < "$probe/go.mod"
+                    ;;
+            esac
+            names+=("$kind")
+            versions+=("$version")
+        done
+        [ ${#names[@]} -lt 3 ] || break
+        parent=${probe%/*}
+        [ -n "$parent" ] || parent='/'
+        [ "$parent" = "$probe" ] && break
+        probe=$parent
+    done
+    local out='' i label glyph glyph_var
+    for (( i=0; i<${#names[@]}; i++ )); do
+        kind=${names[$i]}
+        version=${versions[$i]}
+        case "$kind" in
+            node) glyph_var=ZETA_GLYPH_NODE ;;
+            python) glyph_var=ZETA_GLYPH_PYTHON ;;
+            rust) glyph_var=ZETA_GLYPH_RUST ;;
+            dotnet) glyph_var=ZETA_GLYPH_DOTNET ;;
+            go) glyph_var=ZETA_GLYPH_GO ;;
+        esac
+        glyph=${!glyph_var:-}
+        if [ -n "$version" ]; then label=$version; else label=$kind; fi
+        [ -z "$out" ] || out+='  '
+        if [ -n "$glyph" ]; then out+="$glyph $label"; else out+=$label; fi
+    done
+    REPLY=$out
+}
+
+__zeta_seg_kube() {
+    REPLY=''
+    local config=${KUBECONFIG:-}
+    if [ -n "$config" ]; then
+        case "${OSTYPE:-}" in
+            msys*|cygwin*|win32*) config=${config%%;*} ;;
+            *) config=${config%%:*} ;;
+        esac
+    else
+        config="${HOME:-}/.kube/config"
+    fi
+    case "$config" in
+        [A-Za-z]:[\\/]*) __zeta_msys_path "$config"; config=$REPLY ;;
+    esac
+    [ -n "$config" ] && [ -r "$config" ] || return 0
+    local line ctx='' dq='"' sq="'"
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%$'\r'}
+        if [[ $line =~ ^current-context:[[:space:]]*(.+)$ ]]; then
+            ctx=${BASH_REMATCH[1]}
+            __zeta_trim "$ctx"
+            ctx=$REPLY
+            while [ -n "$ctx" ]; do
+                case "$ctx" in
+                    "$dq"*|"$sq"*) ctx=${ctx:1} ;;
+                    *) break ;;
+                esac
+            done
+            while [ -n "$ctx" ]; do
+                case "$ctx" in
+                    *"$dq"|*"$sq") ctx=${ctx:0:${#ctx}-1} ;;
+                    *) break ;;
+                esac
+            done
+            break
+        fi
+    done < "$config"
+    [ -n "$ctx" ] || return 0
+    if [ ${#ctx} -gt 22 ]; then ctx="${ctx:0:21}…"; fi
+    local glyph=${ZETA_GLYPH_KUBE:-}
+    if [ -n "$glyph" ]; then REPLY="$glyph $ctx"; else REPLY=$ctx; fi
+}
+
+__zeta_seg_aws() {
+    local profile=${AWS_PROFILE:-}
+    if [ -z "$profile" ]; then profile=${AWS_DEFAULT_PROFILE:-}; fi
+    REPLY=''
+    [ -n "$profile" ] || return 0
+    local glyph=${ZETA_GLYPH_CLOUD:-}
+    if [ -n "$glyph" ]; then REPLY="$glyph $profile"; else REPLY=$profile; fi
+}
+
+__zeta_seg_battery() {
+    __zeta_battery_pct=''
+    REPLY=''
+    [ -z "${ZETA_NO_BATTERY:-}" ] || return 0
+    local raw=${ZETA_BATTERY_PERCENT:-}
+    __zeta_trim "$raw"
+    raw=$REPLY
+    case "$raw" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ ${#raw} -le 3 ] || return 0
+    local pct=$(( 10#$raw ))
+    if [ "$pct" -gt 100 ]; then return 0; fi
+    __zeta_battery_pct=$pct
+    if [ "$pct" -lt 100 ]; then REPLY="${pct}%"; fi
+}
+
 # Unknown segment ids are skipped rather than breaking the prompt.
 __zeta_segment() {
     REPLY=''
     case "$1" in
         dir) __zeta_seg_dir ;;
         git) __zeta_seg_git ;;
+        langs) __zeta_seg_langs ;;
+        kube) __zeta_seg_kube ;;
+        aws) __zeta_seg_aws ;;
+        battery) __zeta_seg_battery ;;
         venv) __zeta_seg_venv ;;
         status) __zeta_seg_status ;;
         clock) __zeta_seg_clock ;;
@@ -480,6 +661,8 @@ __zeta_render() {
     local bold=${!bold_var}
     local dim=${!dim_var}
     local gradient=${!gradient_var}
+    local fg_set_var="ZETA_SEG_${id}_FG_SET"
+    local fg_set=${!fg_set_var:-1}
     [ -z "$style" ] && style=plain
 
     if [ "${ZETA_COLOR:-truecolor}" = "none" ]; then
@@ -504,6 +687,19 @@ __zeta_render() {
         esac
     fi
 
+    # Sensor segments keep the PowerShell tone when a theme leaves their fg unset.
+    if [ "$fg_set" = "0" ]; then
+        case "$id" in
+            langs|kube) fg=${ZETA_ANSI_INFO:-$fg} ;;
+            aws) fg=${ZETA_ANSI_WARN:-$fg} ;;
+            battery)
+                if [ -n "${__zeta_battery_pct:-}" ]; then
+                    if [ "$__zeta_battery_pct" -le 15 ]; then fg=${ZETA_ANSI_ERR:-$fg}; else fg=${ZETA_ANSI_MUTED:-$fg}; fi
+                fi
+                ;;
+        esac
+    fi
+
     local o='\[' c='\]'
     local is_block=0
     if [ "$style" = "pill" ] || [ "$style" = "block" ]; then is_block=1; fi
@@ -521,93 +717,148 @@ __zeta_render() {
     fi
 }
 
+__zeta_segment_is_block() {
+    local id=$1 style_var seg_style bg_var bg_set_var bg_set
+    style_var="ZETA_SEG_${id}_STYLE"
+    seg_style=${!style_var}
+    bg_var="ZETA_SEG_${id}_BG"
+    bg_set_var="ZETA_SEG_${id}_BG_SET"
+    bg_set=${!bg_set_var:-0}
+    REPLY=0
+    case "$seg_style" in
+        pill|block)
+            if [ -n "${!bg_var:-}" ] || [ "$bg_set" = "1" ]; then REPLY=1; fi
+            ;;
+    esac
+}
+
+# Visible width of the kept left cells. Reads the caller's l_ids/l_texts/l_blocks/l_keep
+# arrays and sets left_width in the caller's scope (Bash dynamic scoping), so the prompt
+# fit pass stays fork-free.
+__zeta_left_width() {
+    left_width=0
+    local seen=0 prev=0 gap k t b
+    for (( k=0; k<${#l_ids[@]}; k++ )); do
+        [ "${l_keep[$k]:-0}" = "1" ] || continue
+        t=${l_texts[$k]}; b=${l_blocks[$k]}
+        gap=0
+        if [ "$seen" -eq 0 ]; then
+            [ "$b" -eq 0 ] && gap=1
+            seen=1
+        elif [ "$prev" -eq 0 ]; then
+            gap=1
+        fi
+        left_width=$(( left_width + gap + ${#t} + (b ? 2 : 0) ))
+        prev=$b
+    done
+}
+
 __zeta_build_prompt() {
     local width=${ZETA_WIDTH:-${COLUMNS:-80}}
     local o='\[' c='\]'
-    local left='' left_plain='' right='' right_plain=''
-    local prev_space=1
-    local id text rendered
-    local style_var seg_style seg_pad bg_var bg_set_var bg_set is_block
+    local id text rendered is_block
+    local frame_width=$(( ${#ZETA_GLYPH_CORNER} + ${#ZETA_GLYPH_DASH} ))
+    # Plain colour mode adds one space after the frame.
+    if [ "${ZETA_COLOR:-truecolor}" = "none" ]; then frame_width=$(( frame_width + 1 )); fi
 
-    for id in $ZETA_LEFT_SEGMENTS; do
-        __zeta_segment "$id"
-        text=$REPLY
-        [ -z "$text" ] && continue
-        __zeta_render "$id" "$text"
-        rendered=$REPLY
-
-        # Match PowerShell's Get-ZetaCellLayout: the first cell gets a leading gap
-        # unless it is a block; later cells get a gap after a plain (non-block) cell.
-        style_var="ZETA_SEG_${id}_STYLE"
-        seg_style=${!style_var}
-        bg_var="ZETA_SEG_${id}_BG"
-        bg_set_var="ZETA_SEG_${id}_BG_SET"
-        bg_set=${!bg_set_var:-0}
-        is_block=0
-        case "$seg_style" in
-            pill|block) if [ -n "${!bg_var}" ] || [ "$bg_set" = "1" ]; then is_block=1; fi ;;
-        esac
-
-        if [ -z "$left_plain" ]; then
-            if [ "$is_block" -eq 0 ]; then
-                left+=' '
-                left_plain+=' '
-            fi
-        elif [ "$prev_space" -eq 0 ]; then
-            left+=' '
-            left_plain+=' '
-        fi
-        left+=$rendered
-
-        # Pills carry their own padding spaces; count them in the visible width.
-        if [ "$is_block" -eq 1 ]; then
-            left_plain+=" $text "
-            prev_space=1
-        else
-            left_plain+=$text
-            prev_space=0
-        fi
-    done
-
-    local rprev_space=1 rfirst=1
+    # Collect right then left. Right is measured first so left fitting reserves the
+    # same space as PowerShell's Fit-ZetaCells.
+    local -a r_ids=() r_texts=() r_blocks=() l_ids=() l_texts=() l_blocks=() l_keep=()
     for id in $ZETA_RIGHT_SEGMENTS; do
         __zeta_segment "$id"
         text=$REPLY
         [ -z "$text" ] && continue
-        __zeta_render "$id" "$text"
-
-        # Same gap rules as the left side and PowerShell's Get-ZetaCellLayout.
-        style_var="ZETA_SEG_${id}_STYLE"
-        seg_style=${!style_var}
-        bg_var="ZETA_SEG_${id}_BG"
-        bg_set_var="ZETA_SEG_${id}_BG_SET"
-        bg_set=${!bg_set_var:-0}
-        is_block=0
-        case "$seg_style" in
-            pill|block) if [ -n "${!bg_var}" ] || [ "$bg_set" = "1" ]; then is_block=1; fi ;;
-        esac
-
-        if [ "$rfirst" -eq 1 ]; then
-            if [ "$is_block" -eq 0 ]; then right+=' '; right_plain+=' '; fi
-            rfirst=0
-        elif [ "$rprev_space" -eq 0 ]; then
-            right+=' '; right_plain+=' '
-        fi
-        right+=$REPLY
-
-        if [ "$is_block" -eq 1 ]; then
-            right_plain+=" $text "
-            rprev_space=1
-        else
-            right_plain+=$text
-            rprev_space=0
-        fi
+        __zeta_segment_is_block "$id"
+        r_ids+=("$id"); r_texts+=("$text"); r_blocks+=("$REPLY")
+    done
+    for id in $ZETA_LEFT_SEGMENTS; do
+        __zeta_segment "$id"
+        text=$REPLY
+        [ -z "$text" ] && continue
+        __zeta_segment_is_block "$id"
+        l_ids+=("$id"); l_texts+=("$text"); l_blocks+=("$REPLY"); l_keep+=(1)
     done
 
-    local left_len=$(( ${#left_plain} + ${#ZETA_GLYPH_CORNER} + ${#ZETA_GLYPH_DASH} ))
-    # Plain colour mode adds one space after the frame.
-    if [ "${ZETA_COLOR:-truecolor}" = "none" ]; then left_len=$(( left_len + 1 )); fi
+    # Same gap rules as PowerShell's Get-ZetaCellLayout.
+    local i j right_plain='' right='' rfirst=1 rprev_space=1
+    for (( i=0; i<${#r_ids[@]}; i++ )); do
+        text=${r_texts[$i]}; is_block=${r_blocks[$i]}
+        if [ "$rfirst" -eq 1 ]; then
+            if [ "$is_block" -eq 0 ]; then right_plain+=' '; fi
+            rfirst=0
+        elif [ "$rprev_space" -eq 0 ]; then
+            right_plain+=' '
+        fi
+        if [ "$is_block" -eq 1 ]; then right_plain+=" $text "; rprev_space=1; else right_plain+=$text; rprev_space=0; fi
+    done
     local right_len=${#right_plain}
+
+    # Width of the left cells, ignoring dropped cells.
+    local left_width=0 max_left=$(( width - right_len - frame_width ))
+    __zeta_left_width
+    if [ "$max_left" -lt 0 ]; then
+        for (( i=0; i<${#l_keep[@]}; i++ )); do l_keep[$i]=0; done
+        left_width=0
+    elif [ "$left_width" -gt "$max_left" ]; then
+        # Keep context + dir + git; drop right-most extras first, then ellipsise dir.
+        for (( j=${#l_ids[@]}-1; j>=0 && left_width>max_left; j-- )); do
+            case "${l_ids[$j]}" in
+                context|dir|git) continue ;;
+            esac
+            l_keep[$j]=0
+            __zeta_left_width
+        done
+        if [ "$left_width" -gt "$max_left" ]; then
+            local text_width available keep
+            for (( i=0; i<${#l_ids[@]}; i++ )); do
+                [ "${l_keep[$i]:-0}" = "1" ] || continue
+                [ "${l_ids[$i]}" = "dir" ] || continue
+                text_width=${#l_texts[$i]}
+                available=$(( max_left - (left_width - text_width) ))
+                if [ "$available" -lt 1 ]; then break; fi
+                if [ "$text_width" -gt "$available" ]; then
+                    keep=$(( available - 1 ))
+                    if [ "$keep" -lt 0 ]; then keep=0; fi
+                    if [ "$keep" -gt "$text_width" ]; then keep=$text_width; fi
+                    l_texts[$i]="${l_texts[$i]:0:$keep}…"
+                    left_width=$(( left_width - text_width + keep + 1 ))
+                fi
+                break
+            done
+        fi
+    fi
+
+    local left='' left_plain='' seen=0 prev_space=0
+    for (( i=0; i<${#l_ids[@]}; i++ )); do
+        [ "${l_keep[$i]:-0}" = "1" ] || continue
+        id=${l_ids[$i]}; text=${l_texts[$i]}; is_block=${l_blocks[$i]}
+        __zeta_render "$id" "$text"
+        rendered=$REPLY
+        if [ "$seen" -eq 0 ]; then
+            if [ "$is_block" -eq 0 ]; then left+=' '; left_plain+=' '; fi
+            seen=1
+        elif [ "$prev_space" -eq 0 ]; then
+            left+=' '; left_plain+=' '
+        fi
+        left+=$rendered
+        if [ "$is_block" -eq 1 ]; then left_plain+=" $text "; prev_space=1; else left_plain+=$text; prev_space=0; fi
+    done
+
+    local rfirst=1 rprev_space=1
+    for (( i=0; i<${#r_ids[@]}; i++ )); do
+        id=${r_ids[$i]}; text=${r_texts[$i]}; is_block=${r_blocks[$i]}
+        __zeta_render "$id" "$text"
+        if [ "$rfirst" -eq 1 ]; then
+            if [ "$is_block" -eq 0 ]; then right+=' '; fi
+            rfirst=0
+        elif [ "$rprev_space" -eq 0 ]; then
+            right+=' '
+        fi
+        right+=$REPLY
+        if [ "$is_block" -eq 1 ]; then rprev_space=1; else rprev_space=0; fi
+    done
+
+    local left_len=$(( ${#left_plain} + frame_width ))
     local pad=''
     local pad_len=$(( width - left_len - right_len ))
 

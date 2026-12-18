@@ -16,6 +16,10 @@
 - **Quantised Bash parity:** the generated Bash theme and gradient renderer now honour 256-
   and 16-colour modes, matching PowerShell output; the all-theme block-style parity test
   checks truecolor, 256 and 16-colour modes.
+- **Sensor segment parity:** Bash now renders `langs`, `kube`, `aws` and `battery` from the
+  same inputs as PowerShell and fits left cells to the same width rules. The all-theme
+  layout and block-style parity tests supply matching fixtures for those entries, with
+  `ZETA_BATTERY_PERCENT` as a deterministic battery override.
 - **Shared config and theme completion data:** one config catalog built from the defaults now
   drives `zeta config` output, config key/value completion and the generated Bash theme; one
   theme metadata and completion-result builder feeds `Get-ZetaThemeList`, `Get-ZetaTheme`,

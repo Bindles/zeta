@@ -107,9 +107,9 @@ function Get-ZetaPromptSignature {
     $langs = ''
     if ($State.Langs) { $langs = (@($State.Langs | ForEach-Object { "$($_.Name):$($_.Version)" }) -join ',') }
 
-    return ('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}' -f `
+    return ('{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}' -f `
             $Theme.name, $Mode, $Width, $RightReserve, $State.Path, $State.ExitCode, $git, $langs,
-        $State.Kube, $env:VIRTUAL_ENV, $env:AWS_PROFILE, $env:DOCKER_CONTEXT, (Test-ZetaElevated), (Get-ZetaGlyphTier), $State.Hyperlinks)
+        $State.Kube, $env:VIRTUAL_ENV, $env:AWS_PROFILE, $env:AWS_DEFAULT_PROFILE, $env:DOCKER_CONTEXT, (Test-ZetaElevated), (Get-ZetaGlyphTier), $State.Hyperlinks)
 }
 
 function Write-ZetaPrompt {

@@ -278,7 +278,11 @@ function Get-ZetaSensorKube {
     param([hashtable]$Arguments = @{})
 
     $config = $env:KUBECONFIG
-    if ($config) { $config = ($config -split ';|:')[0] }
+    if ($config) {
+        # Windows uses ';' as the list separator; a Windows drive letter contains ':'.
+        if ($script:ZetaIsWindows) { $config = ($config -split ';')[0] }
+        else { $config = ($config -split ':')[0] }
+    }
     if (-not $config) { $config = Join-Path $HOME '.kube/config' }
     if (-not (Test-Path -LiteralPath $config)) { return $null }
 
@@ -291,6 +295,18 @@ function Get-ZetaSensorKube {
 }
 
 function Get-ZetaSensorBattery {
+    # Deterministic override for tests and scripted setups: ZETA_BATTERY_PERCENT=0..100.
+    $override = $env:ZETA_BATTERY_PERCENT
+    if ($null -ne $override -and $override -ne '') {
+        $trimmed = ([string]$override).Trim()
+        if ($trimmed -match '^[0-9]{1,3}$') {
+            $percent = [int]$trimmed
+            if ($percent -ge 0 -and $percent -le 100) {
+                return @{ Percent = $percent; Charging = $false }
+            }
+        }
+        return $null
+    }
     if (-not $script:ZetaIsWindows) { return $null }
     # WinForms exposes GetSystemPowerStatus directly: microseconds per read after the one-time
     # assembly load. The old CIM query cost 80-240 ms on every synchronous render.

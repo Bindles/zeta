@@ -160,7 +160,7 @@ function Export-ZetaBashTheme {
     $lines.Add(('ZETA_CONFIG_CHOICES={0}' -f (ConvertTo-ZetaBashSingleQuoted $configChoices)))
     $lines.Add('')
 
-    foreach ($glyph in @('corner', 'cornerEnd', 'dash', 'prompt', 'branch', 'ahead', 'behind', 'plus', 'modified', 'untracked', 'conflict', 'timer', 'folder', 'home', 'arrow', 'lock')) {
+    foreach ($glyph in @('corner', 'cornerEnd', 'dash', 'prompt', 'branch', 'ahead', 'behind', 'plus', 'modified', 'untracked', 'conflict', 'timer', 'folder', 'home', 'arrow', 'lock', 'node', 'python', 'rust', 'dotnet', 'go', 'kube', 'cloud', 'battery')) {
         $name = 'ZETA_GLYPH_' + $glyph.ToUpperInvariant()
         $lines.Add(('{0}={1}' -f $name, (ConvertTo-ZetaBashSingleQuoted (Get-ZetaGlyph $glyph))))
     }

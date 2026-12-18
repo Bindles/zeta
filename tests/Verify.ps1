@@ -260,18 +260,47 @@ function New-ZetaParityGitFixture {
     return @{ Dir = $repoDir; Branch = $branch }
 }
 
+function Write-ZetaParityFile {
+    param([string]$Path, [string]$Content)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8)
+}
+
 function Get-ZetaParityEnvironment {
     param([string]$Root)
 
-    # Clear ambient inputs so both shells render the same segments. Bash has no
-    # sensor for langs, kube, aws or battery, so those entries stay hidden here;
-    # tests also set ZETA_NO_BATTERY because battery depends on host hardware.
+    # Put deterministic markers in the shared parent (depth 3 from each git fixture)
+    # and provide matching sensor inputs so langs, kube, aws and battery render in both
+    # shells without depending on host files or hardware.
+    Write-ZetaParityFile (Join-Path $Root 'package.json') '{"name":"zeta-parity"}'
+    Write-ZetaParityFile (Join-Path $Root '.nvmrc') 'v20'
+    Write-ZetaParityFile (Join-Path $Root 'pyproject.toml') '[project]'
+    Write-ZetaParityFile (Join-Path $Root '.python-version') '3.12'
+    Write-ZetaParityFile (Join-Path $Root 'Cargo.toml') '[package]'
+    Write-ZetaParityFile (Join-Path $Root 'rust-toolchain.toml') "[toolchain]`nchannel = `"1.80`"`n"
+    $kubePath = Join-Path $Root 'kube-config'
+    Write-ZetaParityFile $kubePath "apiVersion: v1`nkind: Config`ncurrent-context: `"zeta-parity-cluster-123`"`n"
     return @{
-        VIRTUAL_ENV         = $null
-        AWS_PROFILE         = $null
-        AWS_DEFAULT_PROFILE = $null
-        DOCKER_CONTEXT      = $null
-        KUBECONFIG          = (Join-Path $Root 'no-kube-config')
+        VIRTUAL_ENV          = $null
+        AWS_PROFILE          = 'zeta-test'
+        AWS_DEFAULT_PROFILE  = $null
+        DOCKER_CONTEXT       = $null
+        KUBECONFIG           = $kubePath
+        ZETA_NO_BATTERY      = $null
+        ZETA_BATTERY_PERCENT = '42'
+    }
+}
+
+function Get-ZetaParitySegmentExpectations {
+    return & $module {
+        $ellipsis = [string][char]0x2026
+        [pscustomobject]@{
+            Langs      = "$(Get-ZetaGlyph 'node') 20  $(Get-ZetaGlyph 'python') 3.12  $(Get-ZetaGlyph 'rust') 1.80"
+            Kube       = "$(Get-ZetaGlyph 'kube') zeta-parity-cluster-1$ellipsis"
+            Aws        = "$(Get-ZetaGlyph 'cloud') zeta-test"
+            Battery    = '42%'
+            ExtraLangs = "$(Get-ZetaGlyph 'dotnet') 8.0.100  $(Get-ZetaGlyph 'go') 1.22.3"
+        }
     }
 }
 
@@ -1241,10 +1270,10 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
     Assert-True ($themes.Count -ge 6) ("expected >= 6 themes, found {0}" -f $themes.Count)
     $conflict = & $module { Get-ZetaGlyph 'conflict' }
     $branchGlyph = & $module { Get-ZetaGlyph 'branch' }
+    $expectations = Get-ZetaParitySegmentExpectations
 
     $parityRoot = Join-Path $HOME ('.zeta-theme-parity-' + [Guid]::NewGuid().ToString('N'))
-    $previousNoBattery = $env:ZETA_NO_BATTERY
-    $env:ZETA_NO_BATTERY = '1'
+    $extraRoot = $null
     try {
         $repos = @{}
         foreach ($kind in @('dirty', 'clean')) {
@@ -1252,14 +1281,19 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
         }
 
         $segmentEnv = Get-ZetaParityEnvironment -Root $parityRoot
+        & $module { Clear-ZetaCache }
         $states = @(
-            @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 100 },
-            @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60 }
+            @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 180; Wide = $true },
+            @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60; Wide = $false }
         )
 
         foreach ($theme in $themes) {
             $name = $theme.Name
             $themeDef = & $module { param($n) Import-ZetaTheme -Name $n } $name
+            $segments = @()
+            foreach ($entry in @($themeDef.prompt.left) + @($themeDef.prompt.right)) {
+                if ($entry -and $entry.segment) { $segments += [string]$entry.segment }
+            }
             $paletteAnsi = & $module {
                 param($t)
                 $found = @()
@@ -1282,6 +1316,24 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
                     Assert-True ($result.PlainPowerShell.Contains('zeta-admin')) ("theme '{0}' lost the admin context" -f $name)
                     Assert-True ($result.PlainPowerShell.Contains("$conflict 1")) ("theme '{0}' lost the failed status" -f $name)
                 }
+                if ($state.Wide) {
+                    if ($segments -contains 'langs') {
+                        Assert-True ($result.PlainPowerShell.Contains($expectations.Langs)) ("theme '{0}' lost the langs segment" -f $name)
+                        Assert-True ($result.PlainBash.Contains($expectations.Langs)) ("bash theme '{0}' lost the langs segment" -f $name)
+                    }
+                    if ($segments -contains 'kube') {
+                        Assert-True ($result.PlainPowerShell.Contains($expectations.Kube)) ("theme '{0}' lost the kube segment" -f $name)
+                        Assert-True ($result.PlainBash.Contains($expectations.Kube)) ("bash theme '{0}' lost the kube segment" -f $name)
+                    }
+                    if ($segments -contains 'aws') {
+                        Assert-True ($result.PlainPowerShell.Contains($expectations.Aws)) ("theme '{0}' lost the aws segment" -f $name)
+                        Assert-True ($result.PlainBash.Contains($expectations.Aws)) ("bash theme '{0}' lost the aws segment" -f $name)
+                    }
+                    if ($segments -contains 'battery') {
+                        Assert-True ($result.PlainPowerShell.Contains($expectations.Battery)) ("theme '{0}' lost the battery segment" -f $name)
+                        Assert-True ($result.PlainBash.Contains($expectations.Battery)) ("bash theme '{0}' lost the battery segment" -f $name)
+                    }
+                }
 
                 $usesPalette = $false
                 foreach ($ansi in @($paletteAnsi)) {
@@ -1290,11 +1342,23 @@ Test-Case 'every shipped theme matches in bash and PowerShell layout and colour'
                 Assert-True $usesPalette ("theme '{0}' did not use its own palette colours" -f $name)
             }
         }
+
+        # Extra language markers exercise the dotnet and go paths as well.
+        $extraRoot = Join-Path $HOME ('.zeta-lang-parity-' + [Guid]::NewGuid().ToString('N'))
+        $extraDir = Join-Path $extraRoot 'alpha/beta'
+        New-Item -ItemType Directory -Path $extraDir -Force | Out-Null
+        Write-ZetaParityFile (Join-Path $extraRoot 'App.csproj') '<Project />'
+        Write-ZetaParityFile (Join-Path $extraRoot 'global.json') '{"sdk":{"version":"8.0.100"}}'
+        Write-ZetaParityFile (Join-Path $extraRoot 'go.mod') "module example.com/zeta`n`ngo 1.22.3`n"
+        $extra = Invoke-ZetaParityPrompt -ThemeName 'nova' -Width 180 -WorkingDirectory $extraDir -Elevated $true -UserName 'zeta-admin' -ClearSsh -Failed -Environment $segmentEnv
+        Assert-Equal $extra.ComparableColorPowerShell $extra.ComparableColorBash 'bash and PowerShell dotnet/go language segments diverged'
+        Assert-True ($extra.PlainPowerShell.Contains($expectations.ExtraLangs)) ("PowerShell lost the dotnet/go language text: {0}" -f $extra.PlainPowerShell)
+        Assert-True ($extra.PlainBash.Contains($expectations.ExtraLangs)) ("bash lost the dotnet/go language text: {0}" -f $extra.PlainBash)
     }
     finally {
-        if ($null -eq $previousNoBattery) { Remove-Item -LiteralPath 'Env:ZETA_NO_BATTERY' -ErrorAction SilentlyContinue }
-        else { $env:ZETA_NO_BATTERY = $previousNoBattery }
+        & $module { Clear-ZetaCache }
         Remove-Item -LiteralPath $parityRoot -Recurse -Force -ErrorAction SilentlyContinue
+        if ($extraRoot) { Remove-Item -LiteralPath $extraRoot -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 
@@ -1306,21 +1370,21 @@ Test-Case 'every shipped theme matches in bash and PowerShell with block styles'
     Assert-True ($themes.Count -ge 7) ("expected >= 7 shipped themes, found {0}" -f $themes.Count)
     $conflict = & $module { Get-ZetaGlyph 'conflict' }
     $branchGlyph = & $module { Get-ZetaGlyph 'branch' }
+    $expectations = Get-ZetaParitySegmentExpectations
 
     $parityRoot = Join-Path $HOME ('.zeta-block-parity-' + [Guid]::NewGuid().ToString('N'))
     $themeDir = Join-Path $env:ZETA_ROOT 'themes'
     New-Item -ItemType Directory -Path $themeDir -Force | Out-Null
-    $previousNoBattery = $env:ZETA_NO_BATTERY
-    $env:ZETA_NO_BATTERY = '1'
     try {
         $repos = @{}
         foreach ($kind in @('dirty', 'clean')) {
             $repos[$kind] = New-ZetaParityGitFixture -Root $parityRoot -Kind $kind
         }
         $segmentEnv = Get-ZetaParityEnvironment -Root $parityRoot
+        & $module { Clear-ZetaCache }
         $states = @(
-            @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 100 },
-            @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60 }
+            @{ Kind = 'dirty'; Elevated = $true; UserName = 'zeta-admin'; Failed = $true; Width = 180; Wide = $true },
+            @{ Kind = 'clean'; Elevated = $false; UserName = ''; Failed = $false; Width = 60; Wide = $false }
         )
 
         foreach ($theme in $themes) {
@@ -1330,6 +1394,10 @@ Test-Case 'every shipped theme matches in bash and PowerShell with block styles'
             try {
                 [void](New-ZetaParityBlockTheme -SourcePath $theme.Path -Name $variantName -DestinationPath $variantPath)
                 $variantDef = & $module { param($n) Import-ZetaTheme -Name $n } $variantName
+                $segments = @()
+                foreach ($entry in @($variantDef.prompt.left) + @($variantDef.prompt.right)) {
+                    if ($entry -and $entry.segment) { $segments += [string]$entry.segment }
+                }
                 $clock = @($variantDef.prompt.right | Where-Object { $_.segment -eq 'clock' })[0]
                 Assert-True ($null -ne $clock) ("theme '{0}' has no clock segment to check block padding" -f $name)
                 $clockBgHex = & $module { param($t, $value) Resolve-ZetaColor -Value $value -Theme $t } $variantDef $clock.bg
@@ -1369,6 +1437,24 @@ Test-Case 'every shipped theme matches in bash and PowerShell with block styles'
                             Assert-True ($result.PlainPowerShell.Contains('zeta-admin')) ("block theme '{0}' lost the admin context" -f $name)
                             Assert-True ($result.PlainPowerShell.Contains("$conflict 1")) ("block theme '{0}' lost the failed status" -f $name)
                         }
+                        if ($state.Wide) {
+                            if ($segments -contains 'langs') {
+                                Assert-True ($result.PlainPowerShell.Contains($expectations.Langs)) ("block theme '{0}' lost the langs segment" -f $name)
+                                Assert-True ($result.PlainBash.Contains($expectations.Langs)) ("bash block theme '{0}' lost the langs segment" -f $name)
+                            }
+                            if ($segments -contains 'kube') {
+                                Assert-True ($result.PlainPowerShell.Contains($expectations.Kube)) ("block theme '{0}' lost the kube segment" -f $name)
+                                Assert-True ($result.PlainBash.Contains($expectations.Kube)) ("bash block theme '{0}' lost the kube segment" -f $name)
+                            }
+                            if ($segments -contains 'aws') {
+                                Assert-True ($result.PlainPowerShell.Contains($expectations.Aws)) ("block theme '{0}' lost the aws segment" -f $name)
+                                Assert-True ($result.PlainBash.Contains($expectations.Aws)) ("bash block theme '{0}' lost the aws segment" -f $name)
+                            }
+                            if ($segments -contains 'battery') {
+                                Assert-True ($result.PlainPowerShell.Contains($expectations.Battery)) ("block theme '{0}' lost the battery segment" -f $name)
+                                Assert-True ($result.PlainBash.Contains($expectations.Battery)) ("bash block theme '{0}' lost the battery segment" -f $name)
+                            }
+                        }
 
                         $usesPalette = $false
                         foreach ($ansi in @($paletteAnsi)) {
@@ -1395,8 +1481,7 @@ Test-Case 'every shipped theme matches in bash and PowerShell with block styles'
         }
     }
     finally {
-        if ($null -eq $previousNoBattery) { Remove-Item -LiteralPath 'Env:ZETA_NO_BATTERY' -ErrorAction SilentlyContinue }
-        else { $env:ZETA_NO_BATTERY = $previousNoBattery }
+        & $module { Clear-ZetaCache }
         Remove-Item -LiteralPath $parityRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
