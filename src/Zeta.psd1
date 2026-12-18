@@ -1,6 +1,6 @@
 @{
     RootModule        = 'Zeta.psm1'
-    ModuleVersion     = '2.1.1'
+    ModuleVersion     = '2.1.2'
     GUID              = 'b3c1e0f2-4a7d-4c2f-9a11-5e6d8c0f7a21'
     Author            = 'Zeta'
     CompanyName       = 'Zeta'
@@ -47,7 +47,7 @@
             Tags         = @('prompt', 'theme', 'terminal', 'oh-my-zsh', 'productivity', 'windows-terminal', 'shell-integration', 'osc133', 'nova', 'dashboard')
             ProjectUri   = 'https://github.com/Bindles/zeta'
             LicenseUri   = 'https://opensource.org/licenses/MIT'
-            ReleaseNotes = 'v2.1.1 - constant-time Bash 256/16-colour gradient quantisation, gradient pill cache, and everything from v2.1.0: light polar theme, gradient directory pills on every shipped theme, richer command deck HUD and banner, palette swatches in zeta theme preview, themed terminal scheme names and font size, shared gradient/segment/git helpers, Bash sensor parity, theme contrast checks, themed completion and Studio preview, plus one-line installer and PowerShell Gallery packaging.'
+            ReleaseNotes = 'v2.1.2 - accessible palettes (all 8 shipped themes pass WCAG AA) plus v2.1.1 constant-time Bash 256/16-colour gradient quantisation, gradient pill cache, and everything from v2.1.0: light polar theme, gradient directory pills on every shipped theme, richer command deck HUD and banner, palette swatches in zeta theme preview, themed terminal scheme names and font size, shared gradient/segment/git helpers, Bash sensor parity, theme contrast checks, themed completion and Studio preview, plus one-line installer and PowerShell Gallery packaging.'
         }
     }
 }

@@ -430,7 +430,6 @@ Test-Case 'theme contrast check flags hard-to-read palette pairs' {
     Assert-True ($blackWhite -gt 20.9 -and $blackWhite -lt 21.1) ("contrast ratio for white on black was {0}" -f $blackWhite)
     $shipped = @(Get-ZetaThemeList | Where-Object { $_.Source -eq 'builtin' } | Sort-Object Name)
     Assert-True ($shipped.Count -ge 7) 'shipped themes missing from contrast check'
-    $reports = @{}
     foreach ($entry in $shipped) {
         $report = @(& $module { param($n) Get-ZetaThemeContrastReport -Theme (Import-ZetaTheme -Name $n) } $entry.Name)
         Assert-Equal 27 $report.Count ("{0}: wrong number of contrast pairs" -f $entry.Name)
@@ -439,49 +438,49 @@ Test-Case 'theme contrast check flags hard-to-read palette pairs' {
         foreach ($pair in $textPairs) {
             Assert-True ([bool]$pair.Pass) ("{0}: {1} should pass 4.5:1" -f $entry.Name, $pair.Pair)
         }
-        $reports[$entry.Name] = @($report | Where-Object { -not $_.Pass } | Sort-Object Ratio)
-    }
-    $tokyo = @($reports['tokyo-night'] | Where-Object { $_.Pair -eq 'muted on surface2' })
-    Assert-Equal 1 $tokyo.Count 'tokyo-night muted on surface2 was not flagged'
-    Assert-True ($tokyo[0].Ratio -lt 2.1) 'tokyo-night muted on surface2 ratio was wrong'
-    Assert-Equal 3 $reports['tokyo-night'].Count 'tokyo-night contrast findings changed'
-    Assert-Equal 4 $reports['nord'].Count 'nord contrast findings changed'
-    Assert-True (@($reports['nord'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'nord err on surface2 was not flagged'
-    Assert-True (@($reports['gruvbox-dark'] | Where-Object { $_.Pair -eq 'err on surface2' }).Count -eq 1) 'gruvbox err on surface2 was not flagged'
-    Assert-True (@($reports['catppuccin-mocha'] | Where-Object { $_.Pair -eq 'muted on surface2' }).Count -eq 1) 'catppuccin muted on surface2 was not flagged'
-    foreach ($passing in @('nova', 'polar', 'synthwave', 'zeta')) {
-        Assert-Equal 0 $reports[$passing].Count ("{0}: unexpected contrast finding" -f $passing)
+        $findings = @($report | Where-Object { -not $_.Pass })
+        Assert-Equal 0 $findings.Count ("{0}: unexpected contrast finding: {1}" -f $entry.Name, (($findings | ForEach-Object { '{0} {1:N2}' -f $_.Pair, $_.Ratio }) -join ', '))
     }
 
+    # A theme with an intentionally low-contrast palette still exercises the warning paths.
+    $probeName = 'contrast-probe'
+    $probePath = Join-Path (Join-Path $env:ZETA_ROOT 'themes') ($probeName + '.json')
+    $probeDoc = '{"name":"contrast-probe","meta":{"variant":"dark","blurb":"Contrast probe","author":"Zeta"},"palette":{"bg":"#1a1b26","surface":"#24283b","surface2":"#2f3549","text":"#c0caf5","muted":"#565f89","accent":"#7aa2f7","ok":"#9ece6a","warn":"#e0af68","err":"#f7768e","info":"#7dcfff","magenta":"#bb9af7","cyan":"#7dcfff"},"prompt":{"left":[{"segment":"dir","style":"plain","fg":"accent"}],"right":[{"segment":"clock","style":"plain","fg":"muted"}]}}'
     $previous = $env:ZETA_COLOR
-    try {
-        $env:ZETA_COLOR = 'truecolor'
-        $tokyoPreview = (zeta theme preview tokyo-night) -join "`n"
-        Assert-Match 'Contrast \(WCAG AA\)' $tokyoPreview 'preview lost the contrast section'
-        Assert-Match '3 of 27 checked pairs are below AA' $tokyoPreview 'preview lost the contrast summary'
-        Assert-Match 'muted on surface2\s+1\.97:1\s+needs 3\.0' $tokyoPreview 'preview did not flag tokyo-night muted on surface2'
-        $env:ZETA_COLOR = 'none'
-        $plainPreview = (zeta theme preview tokyo-night) -join "`n"
-        Assert-True ($plainPreview.IndexOf([char]27) -lt 0) 'plain preview emitted ANSI with contrast findings'
-        Assert-Match 'muted on surface2' $plainPreview 'plain preview lost contrast findings'
-    }
-    finally { $env:ZETA_COLOR = $previous }
-    $novaPreview = (zeta theme preview nova) -join "`n"
-    Assert-Match 'Contrast \(WCAG AA\)' $novaPreview 'preview lost the contrast section for a passing theme'
-    Assert-Match 'all 27 checked pairs pass' $novaPreview 'preview did not report passing contrast pairs'
-    Assert-True ($novaPreview -notmatch 'below AA') 'preview reported findings for a passing theme'
-
     $previousTheme = [string](& $module { (Get-ZetaConfig).theme })
     try {
-        & $module { Set-ZetaTheme -Name 'tokyo-night' -Confirm:$false | Out-Null }
+        New-Item -ItemType Directory -Path (Split-Path -Parent $probePath) -Force | Out-Null
+        Set-Content -LiteralPath $probePath -Value $probeDoc -Encoding UTF8
+        & $module { if ($script:ZetaThemeCache.ContainsKey('contrast-probe')) { [void]$script:ZetaThemeCache.Remove('contrast-probe') } }
+        $probe = & $module { Import-ZetaTheme -Name 'contrast-probe' }
+        $probeReport = @(& $module { param($t) Get-ZetaThemeContrastReport -Theme $t } $probe)
+        Assert-Equal 27 $probeReport.Count 'contrast probe report lost pairs'
+        $probeFails = @($probeReport | Where-Object { -not $_.Pass } | Sort-Object Ratio)
+        Assert-Equal 3 $probeFails.Count 'contrast probe findings changed'
+        $tokyo = @($probeFails | Where-Object { $_.Pair -eq 'muted on surface2' })
+        Assert-Equal 1 $tokyo.Count 'contrast probe muted on surface2 was not flagged'
+        Assert-True ($tokyo[0].Ratio -lt 2.1) 'contrast probe muted on surface2 ratio was wrong'
+
+        $env:ZETA_COLOR = 'truecolor'
+        $probePreview = (zeta theme preview contrast-probe) -join "`n"
+        Assert-Match 'Contrast \(WCAG AA\)' $probePreview 'preview lost the contrast section'
+        Assert-Match '3 of 27 checked pairs are below AA' $probePreview 'preview lost the contrast summary'
+        Assert-Match 'muted on surface2\s+1\.97:1\s+needs 3\.0' $probePreview 'preview did not flag muted on surface2'
+        $env:ZETA_COLOR = 'none'
+        $plainPreview = (zeta theme preview contrast-probe) -join "`n"
+        Assert-True ($plainPreview.IndexOf([char]27) -lt 0) 'plain preview emitted ANSI with contrast findings'
+        Assert-Match 'muted on surface2' $plainPreview 'plain preview lost contrast findings'
+        $env:ZETA_COLOR = 'truecolor'
+
+        & $module { Set-ZetaTheme -Name 'contrast-probe' -Confirm:$false | Out-Null }
         $warnReport = Invoke-ZetaDoctor -Json
         $warnCheck = @($warnReport.checks | Where-Object { $_.Check -eq 'Theme contrast' })
         Assert-Equal 1 $warnCheck.Count 'theme contrast check missing from doctor'
         Assert-Equal 'warn' ([string]$warnCheck[0].Status) 'doctor did not warn about hard-to-read theme pairs'
-        Assert-Match 'tokyo-night' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the theme name'
+        Assert-Match 'contrast-probe' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the theme name'
         Assert-Match 'muted on surface2 1\.97:1' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the failing pair'
         Assert-Match 'needs 3\.0' ([string]$warnCheck[0].Detail) 'doctor contrast detail lost the threshold'
-        Assert-Match 'zeta theme preview tokyo-night' ([string]$warnCheck[0].Fix) 'doctor contrast fix did not point to preview'
+        Assert-Match 'zeta theme preview contrast-probe' ([string]$warnCheck[0].Fix) 'doctor contrast fix did not point to preview'
         & $module { Set-ZetaTheme -Name 'nova' -Confirm:$false | Out-Null }
         $okReport = Invoke-ZetaDoctor -Json
         $okCheck = @($okReport.checks | Where-Object { $_.Check -eq 'Theme contrast' })
@@ -491,6 +490,9 @@ Test-Case 'theme contrast check flags hard-to-read palette pairs' {
     }
     finally {
         & $module { param($n) Set-ZetaTheme -Name $n -Confirm:$false | Out-Null } $previousTheme
+        Remove-Item -LiteralPath $probePath -Force -ErrorAction SilentlyContinue
+        & $module { if ($script:ZetaThemeCache.ContainsKey('contrast-probe')) { [void]$script:ZetaThemeCache.Remove('contrast-probe') } }
+        $env:ZETA_COLOR = $previous
     }
 }
 

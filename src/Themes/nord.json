@@ -10,11 +10,11 @@
     "surface": "#3b4252",
     "surface2": "#434c5e",
     "text": "#eceff4",
-    "muted": "#7b88a1",
+    "muted": "#96a2bc",
     "accent": "#88c0d0",
     "ok": "#a3be8c",
     "warn": "#ebcb8b",
-    "err": "#bf616a",
+    "err": "#e0858d",
     "info": "#81a1c1",
     "magenta": "#b48ead",
     "cyan": "#8fbcbb"

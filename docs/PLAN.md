@@ -3,7 +3,7 @@
 > **One line:** `oh-my-zsh`-class framework for PowerShell. Same shell semantics you already
 > have (every cmdlet, every module, every .NET type), a modern prompt/framework on top.
 
-Status: **v2.1.1 "NOVA" implemented** (default `nova` theme, 8 themes including the light
+Status: **v2.1.2 "NOVA" implemented** (default `nova` theme, 8 themes including the light
 `polar` theme, gradient pills everywhere, shell integration, `zeta dash` HUD, `zeta nova`,
 packaging + release workflow). The 1.1.0 snapshot lives at tag `v1.1.0` / branch
 `snapshot/v1.1.0`. See `README.md`, `CHANGELOG.md` and `docs/MEASURED.md`.

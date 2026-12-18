@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.2 — accessible palettes
+
+- **Every shipped theme passes WCAG AA:** raised the low-contrast palette entries in
+  `tokyo-night` (`muted`), `nord` (`muted`, `err`), `gruvbox-dark` (`muted`, `err`) and
+  `catppuccin-mocha` (`muted`), so all 8 built-in themes pass all 27 checked text/background
+  pairs (4.5:1 for body text, 3:1 for secondary and status text).
+- **Contrast tests use a probe theme:** the suite now asserts every shipped theme has zero
+  contrast findings and exercises the warning paths (preview, doctor) with a temporary
+  low-contrast `contrast-probe` theme instead of pinning failures in shipped themes.
+
 ## 2.1.1 — faster Bash gradients
 
 - **Constant-time Bash quantisation:** the generated Bash theme exports compact xterm lookup

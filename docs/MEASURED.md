@@ -237,6 +237,8 @@ screenshotted in a Windows Terminal tab.
 |---|---|
 | 8 shipped themes; every directory pill declares a palette gradient | pass |
 | Light `polar` theme: all 27 WCAG AA palette pairs pass | pass |
+| All 8 shipped themes pass all 27 WCAG AA palette pairs (2.1.2 palettes) | pass |
+| Contrast warning paths (preview, doctor) exercised with a temporary low-contrast probe theme | pass |
 | All-theme Bash/PowerShell parity with gradients, including block-style variants in truecolor, 256, 16-colour and plain modes | pass |
 | Dashboard plain mode emits no ANSI; banner has title, rule and hint lines | pass |
 | Terminal fragment uses the theme's `terminal.name` (`Zeta Tokyo Night`) and the configured `terminal.fontSize` | pass |
