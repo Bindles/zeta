@@ -5,7 +5,7 @@
 
 **The futuristic shell layer for PowerShell — v2.1.2 "NOVA".**
 
-[Website](https://bindles.github.io/zeta/) · [Releases](https://github.com/Bindles/zeta/releases) · [Changelog](CHANGELOG.md) · [Blog](docs/BLOG.md)
+[Website](https://bindles.github.io/zeta/) · [Roadmap](ROADMAP.md) · [Releases](https://github.com/Bindles/zeta/releases) · [Changelog](CHANGELOG.md) · [Blog](docs/BLOG.md)
 
 Zeta is a themeable, plugin-driven prompt and shell framework for Windows PowerShell 5.1 and
 PowerShell 7. It keeps every PowerShell semantic intact — every cmdlet, module, and .NET type
@@ -358,7 +358,8 @@ profile -> Import-Module Zeta -> Initialize-Zeta
   and project-language detection uses native filtered file lookups — no more scanning thousands
   of files in `%TEMP%` on a synchronous render.
 
-Full design rationale, alternatives considered, and the roadmap: [`docs/PLAN.md`](docs/PLAN.md).
+Full design rationale and alternatives considered: [`docs/PLAN.md`](docs/PLAN.md).
+Roadmap to 3.0, with milestones and exit criteria: [`ROADMAP.md`](ROADMAP.md).
 Measured numbers and limitations: [`docs/MEASURED.md`](docs/MEASURED.md).
 Release notes: [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -398,6 +399,7 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 | File | What is in it |
 |---|---|
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes for 2.1.2 NOVA and earlier |
+| [`ROADMAP.md`](ROADMAP.md) | Full roadmap to 3.0: milestones, exit criteria and parked ideas |
 | [`docs/BLOG.md`](docs/BLOG.md) | Why this exists, how the prompt is built, what the numbers are |
 | [`docs/MEASURED.md`](docs/MEASURED.md) | Every number quoted in the blog, with the command and host |
 | [`docs/PLAN.md`](docs/PLAN.md) | Design decisions and the open questions |
@@ -405,6 +407,17 @@ Uninstall-Zeta -RemoveModule # also delete the installed module
 | [`tests/Verify.ps1`](tests/Verify.ps1) | 86 checks, no Pester needed |
 | [`package.ps1`](package.ps1) | Builds the release bundle and Gallery package |
 | [`crates/zeta-core`](crates/zeta-core) | The Rust sensor, no crate dependencies |
+
+## Roadmap to 3.0
+
+The next major release is **v3.0**, planned in four milestones:
+
+- **v2.2 — parity and speed:** all 20 segments in PowerShell and Git Bash, and measured startup budgets.
+- **v2.3 — access and trust:** accessible plain prompt, PowerShell Gallery install, safe terminal settings merge and profile migration.
+- **v2.4 — workflow and integrations:** interactive TUI, optional persistent sidecar, signed remote plugins, zsh prompt export and editor terminal notes.
+- **v3.0 — stable release:** frozen contracts, full verification and launch docs.
+
+Read the milestones, exit criteria and parked ideas in [`ROADMAP.md`](ROADMAP.md). Dates are not promised.
 
 ## Contributing
 
