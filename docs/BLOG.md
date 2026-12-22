@@ -227,7 +227,26 @@ the installer. From a checkout, `git clone https://github.com/Bindles/zeta`, the
 the Rust sensor when `cargo` is present, and adds a marked block to your PowerShell
 profile and your `~/.bashrc`. No admin rights.
 
-## What is still missing
+## Roadmap to 3.0
+
+Zeta 2.1.2 is the current release. The full plan to 3.0 is in
+[ROADMAP.md](../ROADMAP.md). It has four milestones, and each one ships only when
+its checks pass:
+
+- **v2.2 — parity and speed:** complete the 20 prompt segments in Git Bash (13
+  render today) and measure and reduce startup time on PowerShell 5.1 and 7.
+- **v2.3 — access and trust:** an accessible plain prompt (`ZETA_PLAIN=1`),
+  PowerShell Gallery publishing, an optional Windows Terminal settings merge, and
+  a profile migration helper.
+- **v2.4 — workflow and integrations:** a full-screen TUI for path jump, git branch
+  switch and process kill; an optional persistent `zeta-core` sidecar; signed remote
+  plugins pinned to a commit; zsh prompt export; and notes for VS Code and
+  JetBrains terminals.
+- **v3.0 — stable release:** freeze the config, theme, plugin and sidecar contracts,
+  run the full verification matrix on 5.1 and 7, test clean install and upgrade, and
+  refresh the docs, website and blog.
+
+There are no promised dates. What is still missing today:
 
 - PowerShell Gallery publishing is wired into the release workflow, but needs a
   `PSGALLERY_API_KEY` secret; until then use the one-line installer, zip or nupkg.
@@ -235,7 +254,7 @@ profile and your `~/.bashrc`. No admin rights.
   Bash, while `psversion`, `jobs`, `admin`, `docker`, `history`, `hostname` and `cwd`
   are PowerShell-only. Gradient pills and the whole theme system are shared.
 - Startup was 661 ms on PowerShell 7 and about 1.1 s on 5.1 in 1.0.0 and has not been
-  re-measured since. That is still the honest weak point.
+  re-measured since. Measuring it is the first speed task in v2.2.
 - CI runs the suites on Windows, but no human has checked how the prompt feels in
   a live Windows Terminal tab yet; the prompt text and encoding switch are verified
   from a process launched with `WT_SESSION` set.

@@ -103,7 +103,7 @@
       <span>86 checks</span>
       <span>MIT</span>
     </div>
-    <p class="cta"><a class="btn primary" href="#install">Install in one line</a><a class="btn" href="https://github.com/Bindles/zeta/releases/tag/v2.1.2">Release notes v2.1.2</a><a class="btn" href="https://github.com/Bindles/zeta">GitHub source</a></p>
+    <p class="cta"><a class="btn primary" href="#install">Install in one line</a><a class="btn" href="#roadmap">Roadmap to 3.0</a><a class="btn" href="https://github.com/Bindles/zeta/releases/tag/v2.1.2">Release notes v2.1.2</a><a class="btn" href="https://github.com/Bindles/zeta">GitHub source</a></p>
 
     <div class="terminal"><span class="dim">╭─</span> <span class="vi">▸</span> <span class="pillcyan"> ~/dev/zeta </span><span class="pillvi"> ▸ </span><span class="pillmg"> ◆ main ↑1 ?3 </span> <span class="cy">▸ rust 1.100</span>          <span class="warn">◴ 1.24s</span>  <span class="cy">14:03</span>
 <span class="dim">╰─</span><span class="mg">❯</span> zeta dash
@@ -208,9 +208,24 @@ zeta bench               # prompt latency percentiles</pre>
     </div>
   </section>
 
+  <section id="roadmap">
+    <h2>Roadmap to 3.0</h2>
+    <p>Zeta 2.1.2 is the current release. The next major release, 3.0, is planned in
+      four milestones. There are no promised dates: a milestone ships when its checks pass.</p>
+    <div class="grid">
+      <div class="card"><h3>v2.2 — parity and speed</h3><p>All 20 prompt segments in PowerShell and Git Bash, starting with the 7 Bash segments missing today, plus measured startup time on PowerShell 5.1 and 7.</p></div>
+      <div class="card"><h3>v2.3 — access and trust</h3><p>A plain accessible prompt (<code>ZETA_PLAIN=1</code>), PowerShell Gallery publishing, an optional Windows Terminal settings merge with backup, and a profile migration helper.</p></div>
+      <div class="card"><h3>v2.4 — workflow and integrations</h3><p>A full-screen TUI for path jump, branch switch and process kill; an optional persistent <code>zeta-core</code> sidecar; signed remote plugins pinned to a commit; zsh prompt export; and editor terminal notes.</p></div>
+      <div class="card"><h3>v3.0 — stable release</h3><p>Frozen config, theme, plugin and sidecar contracts; full verification on PowerShell 5.1 and 7; clean install and upgrade tests; refreshed docs and launch assets.</p></div>
+    </div>
+    <p class="note">Planned work. Read the full milestones, exit criteria and parked ideas in the
+      <a href="https://github.com/Bindles/zeta/blob/main/ROADMAP.md">roadmap on GitHub</a>.</p>
+  </section>
+
   <section>
     <h2>Read more</h2>
     <p><a href="https://github.com/Bindles/zeta/blob/main/CHANGELOG.md">Changelog — what is in 2.1.2 NOVA</a></p>
+    <p><a href="https://github.com/Bindles/zeta/blob/main/ROADMAP.md">Roadmap to 3.0 — milestones and exit criteria</a></p>
     <p><a href="https://github.com/Bindles/zeta/releases/tag/v2.1.2">Release v2.1.2 — assets and checksums</a></p>
     <p><a href="https://github.com/Bindles/zeta/blob/main/docs/BLOG.md">Why I built it, and what the numbers say</a></p>
     <p><a href="https://github.com/Bindles/zeta/blob/main/docs/MEASURED.md">Every measurement, with host and command</a></p>

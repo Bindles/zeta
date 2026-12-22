@@ -208,45 +208,20 @@ zeta/
 
 ## 8. Roadmap
 
-**v0.1 (this delivery)** — core module, 6 themes, 10 plugins, Rust git+frecency, installer,
-doctor, bench, tests.
+The full roadmap to 3.0 is in [`ROADMAP.md`](../ROADMAP.md). It is planned around four
+milestones:
 
-**v0.1.1 (shipped)** — completion modes: `tab` (default) / `menu` dropdown / `predictive`,
-toggleable at runtime via `zeta completion`, alternate style always on Shift+Tab. Also fixed
-two latent bugs found while testing it: prompt exit-code capture (`$?` was reset before it was
-read) and config save writing the whole merged default tree instead of a delta.
+- **v2.2 — parity and speed:** all 20 segments in PowerShell and Git Bash, measured startup
+  time and performance checks.
+- **v2.3 — access and trust:** accessible plain prompt, PowerShell Gallery publishing,
+  optional Windows Terminal settings merge and a profile migration helper.
+- **v2.4 — workflow and integrations:** full-screen TUI, optional persistent sidecar, signed
+  remote plugins, zsh prompt export and editor terminal notes.
+- **v3.0 — stable release:** frozen contracts, full verification, clean install and launch
+  docs.
 
-**v1.1 (shipped)** — prompt polish: Windows PowerShell 5.1 in Windows Terminal switches its
-output to UTF-8 on start and gets the Unicode glyph tier (`╭─`, `❯`) instead of ASCII `+-` art;
-the prompt returns text to the host instead of writing and returning `''` (no ghost `PS>`);
-`dir` shows one `~` at home; the ASCII tier is plain (`folder  git` + `>`); git colour follows
-state in the default themes; command timing starts at 500 ms; `zeta theme next/prev`, `zeta
-config get/set`, `zeta segments`, and Tab completion for `zeta`; Bash prompt parity extended to
-the Windows temp folder and clock-masked comparisons.
-
-**v2.0 NOVA (shipped)** — default `nova` theme with gradient pills, gradient renderer, OSC 133
-semantic prompt marks, OSC 7 / OSC 9;9 cwd, OSC 9;4 progress reset/spinner, OSC 8 clickable
-directory, OSC 777 long-command notifications, Windows Terminal `autoMarkPrompts` /
-`showMarksOnScrollbar`, `zeta dash` (text + live watch + JSON + plain), `zeta nova`, `zeta banner`,
-`Install-ZetaProfile`, `package.ps1` (zip, nupkg, sha256, bootstrap installer) and a tag-driven
-GitHub release workflow. 86 PowerShell checks on 5.1 and 7.
-
-**v2.1 polish (shipped)** — light `polar` theme (8 themes total), gradient directory pills
-on every shipped theme, gradient rule and sparkline in the HUD and banner, palette swatches
-in `zeta theme preview`, theme-driven terminal scheme name and font size, shared
-gradient/segment/git/dashboard helpers, constant-time Bash colour quantisation with a
-rendered-pill cache (2.1.1), and WCAG AA accessible palettes for all shipped themes (2.1.2).
-86 PowerShell checks on 5.1 and 7.
-
-**Next** — a full-screen interactive TUI (fuzzy dir/file jump, git branch switch, process
-killer); persistent sidecar over named pipe (kills the last ~8 ms of spawn cost); bash/zsh
-compatible prompt export; PowerShell Gallery publish once `PSGALLERY_API_KEY` exists.
-
-**v0.3** — plugin registry with signature verification + `zeta plugin add <git-url>` pinned to
-a commit; profile migration for p10k/oh-my-posh users; Windows Terminal settings merge (not
-just fragment); accessibility pass (screen-reader-safe prompt, `ZETA_PLAIN=1`).
-
-**Later** — WASM plugin sandbox, `zeta shell-integration` for VS Code/JetBrains terminals.
+Release history and shipped changes stay in [`CHANGELOG.md`](../CHANGELOG.md). This document
+keeps the design decisions; `ROADMAP.md` owns planning.
 
 ---
 
